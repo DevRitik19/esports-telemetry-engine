@@ -46,6 +46,14 @@ def _bootstrap_match(sync_client: TestClient) -> tuple[str, dict]:
 
 def test_demo_playground_and_list_tournaments(test_app):
     with TestClient(test_app) as client:
+        cors_resp = client.get(
+            "/health",
+            headers={"Origin": "http://localhost:3000"},
+        )
+        assert cors_resp.status_code == 200
+        assert cors_resp.headers.get("access-control-allow-origin") == "http://localhost:3000"
+        assert cors_resp.headers.get("access-control-allow-credentials") == "true"
+
         demo_resp = client.get("/demo")
         assert demo_resp.status_code == 200
         assert "text/html" in demo_resp.headers["content-type"]
