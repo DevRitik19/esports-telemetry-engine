@@ -1,10 +1,11 @@
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from redis.exceptions import RedisError
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -71,6 +72,18 @@ def create_app() -> FastAPI:
     application.include_router(tournaments_router, prefix="/api/v1")
     application.include_router(matches_router, prefix="/api/v1")
     application.include_router(ws_router)
+
+    demo_html_path = Path(__file__).resolve().parent / "static" / "demo.html"
+
+    @application.get(
+        "/demo",
+        tags=["Playground"],
+        summary="Serve the interactive live telemetry playground",
+        include_in_schema=False,
+    )
+    async def telemetry_playground() -> FileResponse:
+        """Serve the single-file interactive WebSocket telemetry dashboard."""
+        return FileResponse(demo_html_path, media_type="text/html")
 
     @application.get("/health", tags=["Health"], summary="Verify PostgreSQL and Redis connectivity")
     async def health_check(session: Annotated[AsyncSession, Depends(get_db)]) -> JSONResponse:

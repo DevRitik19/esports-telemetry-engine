@@ -44,6 +44,20 @@ def _bootstrap_match(sync_client: TestClient) -> tuple[str, dict]:
     return tournament_id, {"m1": r1_m1, "m2": r1_m2}
 
 
+def test_demo_playground_and_list_tournaments(test_app):
+    with TestClient(test_app) as client:
+        demo_resp = client.get("/demo")
+        assert demo_resp.status_code == 200
+        assert "text/html" in demo_resp.headers["content-type"]
+        assert "Esports Live Telemetry Playground" in demo_resp.text
+
+        tournament_id, _ = _bootstrap_match(client)
+        list_resp = client.get("/api/v1/tournaments")
+        assert list_resp.status_code == 200
+        tournaments = list_resp.json()
+        assert any(t["id"] == tournament_id for t in tournaments)
+
+
 def test_health_and_websocket_telemetry_broadcast(test_app, monkeypatch):
     # Verify Discord failure never fails API requests (FR-5.2)
     async def failing_discord_post(*args, **kwargs):

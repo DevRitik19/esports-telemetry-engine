@@ -27,6 +27,20 @@ from app.services.discord_notifier import send_bracket_generated_notification
 router = APIRouter(prefix="/tournaments", tags=["Tournaments"])
 
 
+@router.get(
+    "",
+    response_model=list[TournamentRead],
+    status_code=status.HTTP_200_OK,
+    summary="List all tournaments",
+)
+async def list_tournaments(
+    session: Annotated[AsyncSession, Depends(get_db)],
+) -> list[Tournament]:
+    """Return all tournaments ordered from newest to oldest."""
+    stmt = select(Tournament).order_by(Tournament.created_at.desc())
+    return list((await session.execute(stmt)).scalars().all())
+
+
 @router.post(
     "",
     response_model=TournamentRead,

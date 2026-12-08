@@ -41,11 +41,21 @@ uv run alembic upgrade head
 uv run uvicorn app.main:app --reload
 ```
 
+## Interactive Live Telemetry Playground
+
+Once the server is running (via `docker-compose up --build` or `uv run uvicorn app.main:app --reload`), you can test real-time WebSocket broadcasts visually in your browser:
+
+1. Open [http://127.0.0.1:8000/demo](http://127.0.0.1:8000/demo) in **two browser tabs side by side** and select the same tournament and match (or click **+ Seed 8-Team Demo** if none exist).
+2. Confirm both tabs show the green **Connected** badge for `WS /ws/matches/{match_id}`.
+3. Submit a map ban/pick, live score update, or match winner in Tab 1 and watch Tab 2 receive the live JSON telemetry event and update its scoreboard immediately.
+
 ## API Endpoints
 
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
 | `GET` | `/health` | Verifies PostgreSQL and Redis connectivity |
+| `GET` | `/demo` | Interactive dark-mode WebSocket telemetry playground |
+| `GET` | `/api/v1/tournaments` | List all tournaments |
 | `POST` | `/api/v1/tournaments` | Create a tournament and ordered map pool |
 | `GET` | `/api/v1/tournaments/{id}` | Retrieve tournament metadata, teams, and bracket tree |
 | `POST` | `/api/v1/tournaments/{id}/teams` | Register a seeded team (`409` on duplicate seed) |
