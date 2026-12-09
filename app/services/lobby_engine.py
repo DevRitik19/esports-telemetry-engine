@@ -2,14 +2,14 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models.lobby import Lobby, LobbyStanding
 from app.models.tournament import Team, Tournament
-from app.schemas.tournament import (
+from app.schemas.lobby import (
     CumulativeStandingRead,
     LobbyRead,
     LobbyResultEntry,
@@ -204,11 +204,11 @@ async def record_lobby_results(
     lobby_id: UUID,
     results: list[LobbyResultEntry],
 ) -> tuple[Tournament, Lobby, list[CumulativeStandingRead]]:
-    """Record placements and kills for a lobby and recompute cumulative standings."""
+    """Record or update placements and kills for a lobby and recompute standings."""
     stmt = (
         select(Lobby)
         .where(Lobby.id == lobby_id)
-        .options(selectinload(Lobby.tournament), selectinload(Lobby.results))
+        .options(selectinload(Lobby.tournament))
         .with_for_update()
     )
     lobby = (await session.execute(stmt)).scalar_one_or_none()
@@ -216,12 +216,6 @@ async def record_lobby_results(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Lobby {lobby_id} not found.",
-        )
-
-    if lobby.status == "completed":
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Lobby results have already been recorded.",
         )
 
     tournament = lobby.tournament
@@ -249,10 +243,17 @@ async def record_lobby_results(
         if entry.placement in seen_placements:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Duplicate placement #{entry.placement} in lobby results.",
+                detail="Duplicate placement detected: each team must have a unique finishing position",
             )
         seen_teams.add(entry.team_id)
         seen_placements.add(entry.placement)
+
+    expected_placements = set(range(1, len(results) + 1))
+    if seen_placements != expected_placements:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Placements must cover 1 through {len(results)} with no duplicates or gaps.",
+        )
 
     teams_stmt = (
         select(Team)
@@ -268,6 +269,10 @@ async def record_lobby_results(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Participant {entry.team_id} is not registered in tournament {tournament.id}.",
             )
+
+    # Replace any existing results so POCs can safely re-submit/edit a completed lobby.
+    await session.execute(delete(LobbyStanding).where(LobbyStanding.lobby_id == lobby.id))
+    await session.flush()
 
     for entry in results:
         place_pts, kill_pts, wins, total_pts = calculate_lobby_points(
@@ -324,3 +329,29 @@ async def get_tournament_standings(
     rows_stmt = select(LobbyStanding).where(LobbyStanding.tournament_id == tournament_id)
     rows = list((await session.execute(rows_stmt)).scalars().all())
     return compute_cumulative_standings(teams, rows)
+
+
+async def get_tournament_lobbies(
+    session: AsyncSession,
+    tournament_id: UUID,
+) -> list[LobbyRead]:
+    """Fetch all lobbies for a tournament ordered by lobby_number with team breakdowns."""
+    tournament = await session.get(Tournament, tournament_id)
+    if tournament is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Tournament {tournament_id} not found.",
+        )
+
+    teams_stmt = select(Team).where(Team.tournament_id == tournament_id)
+    teams = list((await session.execute(teams_stmt)).scalars().all())
+    teams_by_id = {team.id: team for team in teams}
+
+    lobbies_stmt = (
+        select(Lobby)
+        .where(Lobby.tournament_id == tournament_id)
+        .options(selectinload(Lobby.results))
+        .order_by(Lobby.lobby_number.asc())
+    )
+    lobbies = list((await session.execute(lobbies_stmt)).scalars().all())
+    return [build_lobby_read(lobby, teams_by_id) for lobby in lobbies]

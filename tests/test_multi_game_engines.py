@@ -330,14 +330,64 @@ async def test_smash_karts_solo_ffa_lobby_standings(client):
     assert standings[0]["total_points"] == 19
     assert standings[0]["wins"] == 1
 
-    # Duplicate lobby submission returns 409 Conflict
-    dup = await client.post(
+    # Duplicate placement (two teams at placement=1) returns 400 Bad Request
+    dup_place_payload = list(results_payload)
+    dup_place_payload[1] = {**dup_place_payload[1], "placement": 1}
+    dup_place_resp = await client.post(
         f"/api/v1/lobbies/{lobby_id}/results",
-        json={"results": results_payload},
+        json={"results": dup_place_payload},
     )
-    assert dup.status_code == 409
+    assert dup_place_resp.status_code == 400
+    assert (
+        dup_place_resp.json()["detail"]
+        == "Duplicate placement detected: each team must have a unique finishing position"
+    )
+
+    # Re-submitting / editing completed lobby replaces old rows without double-counting
+    edited_payload = [
+        {
+            "team_id": players[rank - 1]["id"],
+            "placement": rank,
+            "kills": 5 if rank == 1 else 1,
+        }
+        for rank in range(1, 11)
+    ]
+    edit_resp = await client.post(
+        f"/api/v1/lobbies/{lobby_id}/results",
+        json={"results": edited_payload},
+    )
+    assert edit_resp.status_code == 200
+    edited_standings = edit_resp.json()["standings"]
+    # Player 1 is now #1 (10 place pts + 5 kills = 15 total, matches_played still 1!)
+    assert edited_standings[0]["team_id"] == players[0]["id"]
+    assert edited_standings[0]["matches_played"] == 1
+    assert edited_standings[0]["total_points"] == 15
+    # Player 10 dropped to #10 (0 place pts + 1 kill = 1 total, NOT 19 + 1)
+    p10_row = next(s for s in edited_standings if s["team_id"] == players[9]["id"])
+    assert p10_row["matches_played"] == 1
+    assert p10_row["total_points"] == 1
+
+    # Public GET /tournaments/{id}/lobbies returns full per-match breakdowns
+    lobbies_resp = await client.get(
+        f"/api/v1/tournaments/{t_id}/lobbies",
+        headers={},
+    )
+    assert lobbies_resp.status_code == 200
+    lobbies_data = lobbies_resp.json()
+    assert len(lobbies_data) == 1
+    assert lobbies_data[0]["lobby_number"] == 1
+    assert len(lobbies_data[0]["results"]) == 10
+    first_row = lobbies_data[0]["results"][0]
+    assert first_row["team_id"] == players[0]["id"]
+    assert first_row["team_name"] == "Player 1"
+    assert first_row["team_tag"] == "P1"
+    assert first_row["placement"] == 1
+    assert first_row["kills"] == 5
+    assert first_row["placement_points"] == 10
+    assert first_row["kill_points"] == 5
+    assert first_row["total_points"] == 15
 
     # Standings endpoint matches cumulative standings
     get_standings = await client.get(f"/api/v1/tournaments/{t_id}/standings")
     assert get_standings.status_code == 200
-    assert get_standings.json()[0]["team_id"] == players[9]["id"]
+    assert get_standings.json()[0]["team_id"] == players[0]["id"]

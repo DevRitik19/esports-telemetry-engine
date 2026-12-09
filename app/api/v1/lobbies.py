@@ -9,18 +9,34 @@ from app.api.deps import get_db, get_redis_pubsub, require_admin_key
 from app.core.redis import RedisPubSubManager
 from app.models.tournament import Team
 from app.schemas.events import TelemetryEvent
-from app.schemas.tournament import (
+from app.schemas.lobby import (
     LobbyCreate,
     LobbyRead,
     LobbyResultsResponse,
     LobbyResultsSubmit,
 )
-from app.services.lobby_engine import build_lobby_read, create_lobby, record_lobby_results
-
-router = APIRouter(
-    tags=["Lobbies & Standings"],
-    dependencies=[Depends(require_admin_key)],
+from app.services.lobby_engine import (
+    build_lobby_read,
+    create_lobby,
+    get_tournament_lobbies,
+    record_lobby_results,
 )
+
+router = APIRouter(tags=["Lobbies & Standings"])
+
+
+@router.get(
+    "/tournaments/{tournament_id}/lobbies",
+    response_model=list[LobbyRead],
+    status_code=status.HTTP_200_OK,
+    summary="List all lobbies and per-team breakdowns for a tournament",
+)
+async def list_tournament_lobbies(
+    tournament_id: UUID,
+    session: Annotated[AsyncSession, Depends(get_db)],
+) -> list[LobbyRead]:
+    """Return all lobbies ordered by lobby_number with full per-team scoring details."""
+    return await get_tournament_lobbies(session=session, tournament_id=tournament_id)
 
 
 @router.post(
@@ -28,6 +44,7 @@ router = APIRouter(
     response_model=LobbyRead,
     status_code=status.HTTP_201_CREATED,
     summary="Create a Battle Royale or Solo FFA lobby for a tournament",
+    dependencies=[Depends(require_admin_key)],
 )
 async def create_tournament_lobby(
     tournament_id: UUID,
@@ -62,7 +79,8 @@ async def create_tournament_lobby(
     "/lobbies/{lobby_id}/results",
     response_model=LobbyResultsResponse,
     status_code=status.HTTP_200_OK,
-    summary="Submit placements and kills for a Battle Royale or Solo FFA lobby",
+    summary="Submit or update placements and kills for a Battle Royale or Solo FFA lobby",
+    dependencies=[Depends(require_admin_key)],
 )
 async def submit_lobby_results(
     lobby_id: UUID,
