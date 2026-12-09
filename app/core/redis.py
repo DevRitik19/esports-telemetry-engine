@@ -11,11 +11,17 @@ from app.schemas.events import TelemetryEvent
 logger = logging.getLogger(__name__)
 
 MATCH_CHANNEL_PREFIX = "match:"
+TOURNAMENT_CHANNEL_PREFIX = "tournament:"
 
 
 def match_channel(match_id: UUID | str) -> str:
     """Return the Redis Pub/Sub channel name for a given match."""
     return f"{MATCH_CHANNEL_PREFIX}{match_id}"
+
+
+def tournament_channel(tournament_id: UUID | str) -> str:
+    """Return the Redis Pub/Sub channel name for a given tournament."""
+    return f"{TOURNAMENT_CHANNEL_PREFIX}{tournament_id}"
 
 
 class RedisPubSubManager:
@@ -48,26 +54,39 @@ class RedisPubSubManager:
         payload = event.model_dump_json()
         return await self.redis.publish(channel, payload)
 
+    async def publish_tournament_event(
+        self,
+        tournament_id: UUID | str,
+        event: TelemetryEvent,
+    ) -> int:
+        """Publish a typed JSON telemetry envelope to the tournament Redis channel."""
+        channel = tournament_channel(tournament_id)
+        payload = event.model_dump_json()
+        return await self.redis.publish(channel, payload)
+
     async def start_listener(self) -> None:
-        """Subscribe to match:* channels and start the background fan-out task."""
+        """Subscribe to match:* and tournament:* channels and start background fan-out."""
         if self._listener_task is not None and not self._listener_task.done():
             return
         self._pubsub = self.redis.pubsub()
-        await self._pubsub.psubscribe(f"{MATCH_CHANNEL_PREFIX}*")
+        await self._pubsub.psubscribe(
+            f"{MATCH_CHANNEL_PREFIX}*",
+            f"{TOURNAMENT_CHANNEL_PREFIX}*",
+        )
         self._running = True
         self._listener_task = asyncio.create_task(
             self._listen_loop(),
-            name="redis-match-pubsub-listener",
+            name="redis-telemetry-pubsub-listener",
         )
 
     async def _listen_loop(self) -> None:
-        """Forward published Redis match messages to local WebSocket subscribers."""
+        """Forward published Redis match/tournament messages to local WebSocket rooms."""
         assert self._pubsub is not None
         try:
             while self._running:
                 message = await self._pubsub.get_message(
                     ignore_subscribe_messages=True,
-                    timeout=0.5,
+                    timeout=0.1,
                 )
                 if message is None:
                     await asyncio.sleep(0.01)
@@ -81,9 +100,8 @@ class RedisPubSubManager:
                 if not isinstance(channel, str) or not isinstance(data, str):
                     continue
 
-                if channel.startswith(MATCH_CHANNEL_PREFIX):
-                    match_id = channel[len(MATCH_CHANNEL_PREFIX) :]
-                    await self.ws_manager.broadcast_to_match(match_id, data)
+                if channel.startswith((MATCH_CHANNEL_PREFIX, TOURNAMENT_CHANNEL_PREFIX)):
+                    await self.ws_manager.broadcast(channel, data)
         except asyncio.CancelledError:
             raise
         except Exception:
@@ -100,7 +118,10 @@ class RedisPubSubManager:
 
         if self._pubsub is not None:
             with contextlib.suppress(Exception):
-                await self._pubsub.punsubscribe(f"{MATCH_CHANNEL_PREFIX}*")
+                await self._pubsub.punsubscribe(
+                    f"{MATCH_CHANNEL_PREFIX}*",
+                    f"{TOURNAMENT_CHANNEL_PREFIX}*",
+                )
                 await self._pubsub.aclose()
             self._pubsub = None
 

@@ -49,6 +49,15 @@ async def generate_single_elim_bracket(
             detail=f"Tournament {tournament_id} not found.",
         )
 
+    if tournament.format_type != "head_to_head":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                f"Bracket generation is only supported for head_to_head tournaments; "
+                f"got '{tournament.format_type}'."
+            ),
+        )
+
     if tournament.matches or tournament.status != "registration":
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,

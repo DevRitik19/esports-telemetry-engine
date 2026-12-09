@@ -1,0 +1,916 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Esports Telemetry Hub — Multi-Game Live Portal</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen antialiased selection:bg-cyan-500/30">
+  <div class="max-w-[1440px] mx-auto px-4 sm:px-6 py-5 space-y-5">
+
+    <!-- Top Navigation & Controls -->
+    <header class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl space-y-4">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div class="flex items-center justify-between gap-4">
+          <div>
+            <div class="flex items-center gap-2.5">
+              <span class="inline-flex h-3 w-3 rounded-full bg-cyan-400 shadow-[0_0_12px_rgba(34,211,238,0.8)]"></span>
+              <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-white">
+                Esports Tournament &amp; Live Telemetry Hub
+              </h1>
+            </div>
+            <p class="text-xs text-slate-400 mt-1">
+              Multi-game real-time portal &middot; Open two tabs side by side to watch live WebSocket sync across brackets &amp; standings.
+            </p>
+          </div>
+
+          <div id="ws-status-badge" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold bg-rose-950/70 text-rose-300 border border-rose-800/70 shrink-0">
+            <span id="ws-status-dot" class="h-2 w-2 rounded-full bg-rose-400"></span>
+            <span id="ws-status-text">Disconnected</span>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button
+            id="refresh-btn"
+            type="button"
+            class="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition"
+          >
+            Refresh Hub
+          </button>
+          <button
+            id="seed-all-btn"
+            type="button"
+            class="px-4 py-2 rounded-lg text-xs sm:text-sm font-bold bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-400 hover:to-emerald-400 text-slate-950 shadow-lg shadow-cyan-500/20 transition"
+          >
+            + Seed All 5 Games
+          </button>
+        </div>
+      </div>
+
+      <!-- Game Filter Tabs -->
+      <div id="filter-tabs" class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800/80">
+        <button data-game="all" class="filter-tab px-3.5 py-1.5 rounded-lg text-xs font-bold transition bg-cyan-500 text-slate-950">All</button>
+        <button data-game="codm" class="filter-tab px-3.5 py-1.5 rounded-lg text-xs font-bold transition bg-slate-800/90 text-slate-300 hover:bg-slate-700">CODM</button>
+        <button data-game="bgmi" class="filter-tab px-3.5 py-1.5 rounded-lg text-xs font-bold transition bg-slate-800/90 text-slate-300 hover:bg-slate-700">BGMI</button>
+        <button data-game="free_fire" class="filter-tab px-3.5 py-1.5 rounded-lg text-xs font-bold transition bg-slate-800/90 text-slate-300 hover:bg-slate-700">Free Fire</button>
+        <button data-game="fifa" class="filter-tab px-3.5 py-1.5 rounded-lg text-xs font-bold transition bg-slate-800/90 text-slate-300 hover:bg-slate-700">FIFA</button>
+        <button data-game="smash_karts" class="filter-tab px-3.5 py-1.5 rounded-lg text-xs font-bold transition bg-slate-800/90 text-slate-300 hover:bg-slate-700">Smash Karts</button>
+      </div>
+    </header>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="hidden rounded-xl px-4 py-2.5 text-sm font-medium border"></div>
+
+    <!-- Tournament Event Cards -->
+    <section aria-label="Tournament Events">
+      <div id="event-cards-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+        <div class="col-span-full bg-slate-900/60 border border-dashed border-slate-800 rounded-xl p-6 text-center text-sm text-slate-400">
+          Loading tournaments... Click <span class="text-cyan-400 font-semibold">+ Seed All 5 Games</span> to populate CODM, BGMI, Free Fire, FIFA, and Smash Karts.
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Workspace: Dynamic Stage + Admin Updater + Live WS Feed -->
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
+      <!-- Dynamic Stage & Referee Panel (8 cols) -->
+      <div class="xl:col-span-8 space-y-5">
+        <!-- Stage Header -->
+        <section class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-xl">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-slate-800">
+            <div>
+              <div class="flex items-center gap-2">
+                <span id="stage-game-badge" class="px-2.5 py-0.5 rounded-md text-[11px] font-extrabold uppercase bg-slate-800 text-cyan-300 border border-slate-700">—</span>
+                <span id="stage-format-badge" class="px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-slate-800 text-slate-300">—</span>
+                <span id="stage-live-badge" class="hidden px-2 py-0.5 rounded-md text-[11px] font-extrabold uppercase bg-emerald-950 text-emerald-300 border border-emerald-700">LIVE</span>
+              </div>
+              <h2 id="stage-title" class="text-lg sm:text-xl font-bold text-white mt-1.5">
+                Select an event card above
+              </h2>
+            </div>
+            <div id="stage-rules-hint" class="text-xs text-slate-400 font-mono text-right"></div>
+          </div>
+
+          <!-- HEAD-TO-HEAD STAGE (CODM, FIFA) -->
+          <div id="h2h-stage" class="hidden pt-5 space-y-6">
+            <!-- Bracket Rounds -->
+            <div>
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">
+                Knockout Bracket (click a match to inspect &amp; score)
+              </h3>
+              <div id="bracket-grid" class="grid grid-cols-1 md:grid-cols-3 gap-3"></div>
+            </div>
+
+            <!-- Selected Match Scoreboard -->
+            <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-4">
+              <div class="flex items-center justify-between text-xs text-slate-400">
+                <span id="h2h-match-label" class="font-semibold uppercase tracking-wider">Match —</span>
+                <span id="h2h-match-status" class="px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-200 font-bold">—</span>
+              </div>
+
+              <div class="grid grid-cols-3 items-center gap-3 text-center">
+                <div class="bg-slate-900 border border-slate-800 rounded-lg p-3">
+                  <div id="h2h-team-a-tag" class="text-xs font-mono text-cyan-400">—</div>
+                  <div id="h2h-team-a-name" class="text-sm sm:text-base font-bold text-white truncate mt-0.5">Team A</div>
+                </div>
+                <div class="flex items-center justify-center gap-3">
+                  <span id="h2h-score-a" class="text-3xl sm:text-4xl font-extrabold tabular-nums text-white">0</span>
+                  <span class="text-slate-600 text-2xl font-bold">:</span>
+                  <span id="h2h-score-b" class="text-3xl sm:text-4xl font-extrabold tabular-nums text-white">0</span>
+                </div>
+                <div class="bg-slate-900 border border-slate-800 rounded-lg p-3">
+                  <div id="h2h-team-b-tag" class="text-xs font-mono text-amber-400">—</div>
+                  <div id="h2h-team-b-name" class="text-sm sm:text-base font-bold text-white truncate mt-0.5">Team B</div>
+                </div>
+              </div>
+
+              <!-- Map Veto Section (Shown only when veto_enabled = true) -->
+              <div id="h2h-veto-section" class="pt-3 border-t border-slate-800 space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Map Veto Sequence</span>
+                  <span id="h2h-veto-hint" class="text-xs font-semibold text-cyan-400"></span>
+                </div>
+                <div id="h2h-veto-pills" class="flex flex-wrap gap-2 text-xs"></div>
+              </div>
+              <div id="h2h-no-veto-banner" class="hidden pt-3 border-t border-slate-800 text-xs text-slate-400">
+                Veto disabled for this title &mdash; direct scoreline updates &amp; winner advancement enabled.
+              </div>
+            </div>
+
+            <!-- Referee / Admin Updater Panel (H2H) -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <!-- Map Veto Controls (CODM) -->
+              <div id="h2h-veto-panel" class="bg-slate-950/70 border border-slate-800 rounded-xl p-4 space-y-3">
+                <h4 class="text-xs font-bold uppercase tracking-wider text-indigo-300">Referee: Submit Map Veto</h4>
+                <div class="space-y-2 text-xs">
+                  <select id="veto-team-select" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-100"></select>
+                  <div class="grid grid-cols-2 gap-2">
+                    <select id="veto-action-select" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-100">
+                      <option value="ban">ban</option>
+                      <option value="pick">pick</option>
+                    </select>
+                    <select id="veto-map-select" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-100"></select>
+                  </div>
+                  <button id="submit-veto-btn" type="button" class="w-full py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold transition">
+                    Submit Veto Step
+                  </button>
+                </div>
+              </div>
+
+              <!-- Score & Complete Controls (CODM & FIFA) -->
+              <div id="h2h-score-panel" class="bg-slate-950/70 border border-slate-800 rounded-xl p-4 space-y-3">
+                <h4 class="text-xs font-bold uppercase tracking-wider text-cyan-300">Referee: Live Score &amp; Winner</h4>
+                <div class="grid grid-cols-2 gap-2 text-xs">
+                  <div>
+                    <label class="block text-slate-400 mb-1" for="h2h-input-mode">Mode / Half</label>
+                    <input id="h2h-input-mode" type="text" value="Hardpoint" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100" />
+                  </div>
+                  <div>
+                    <label class="block text-slate-400 mb-1" for="h2h-input-game">Game #</label>
+                    <input id="h2h-input-game" type="number" min="1" value="1" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100" />
+                  </div>
+                  <div>
+                    <label class="block text-slate-400 mb-1" for="h2h-input-map-a">Map / Match A</label>
+                    <input id="h2h-input-map-a" type="number" min="0" value="185" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100" />
+                  </div>
+                  <div>
+                    <label class="block text-slate-400 mb-1" for="h2h-input-map-b">Map / Match B</label>
+                    <input id="h2h-input-map-b" type="number" min="0" value="142" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100" />
+                  </div>
+                  <div>
+                    <label class="block text-slate-400 mb-1" for="h2h-input-series-a">Series / Score A</label>
+                    <input id="h2h-input-series-a" type="number" min="0" value="1" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100" />
+                  </div>
+                  <div>
+                    <label class="block text-slate-400 mb-1" for="h2h-input-series-b">Series / Score B</label>
+                    <input id="h2h-input-series-b" type="number" min="0" value="0" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100" />
+                  </div>
+                </div>
+                <button id="submit-h2h-event-btn" type="button" class="w-full py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold text-xs transition">
+                  Send Live Score Update
+                </button>
+                <div class="grid grid-cols-2 gap-2 pt-1">
+                  <button id="h2h-win-a-btn" type="button" class="py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold text-xs transition disabled:opacity-40">
+                    Win Team A
+                  </button>
+                  <button id="h2h-win-b-btn" type="button" class="py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition disabled:opacity-40">
+                    Win Team B
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- BATTLE ROYALE & SOLO FFA STAGE (BGMI, Free Fire, Smash Karts) -->
+          <div id="lobby-stage" class="hidden pt-5 space-y-6">
+            <!-- Live Cumulative Standings Table -->
+            <div>
+              <div class="flex items-center justify-between mb-3">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Live Standings Points Table
+                </h3>
+                <div id="lobby-pills" class="flex flex-wrap gap-1.5 text-[11px]"></div>
+              </div>
+
+              <div class="overflow-x-auto border border-slate-800 rounded-xl">
+                <table class="w-full text-left text-xs sm:text-sm">
+                  <thead class="bg-slate-950 text-slate-400 uppercase text-[11px] tracking-wider border-b border-slate-800">
+                    <tr>
+                      <th class="py-3 px-3">Rank</th>
+                      <th class="py-3 px-3">Team / Player</th>
+                      <th class="py-3 px-3 text-center">Matches</th>
+                      <th id="standings-win-col" class="py-3 px-3 text-center">Wins</th>
+                      <th class="py-3 px-3 text-center">Place Pts</th>
+                      <th class="py-3 px-3 text-center">Kills</th>
+                      <th class="py-3 px-3 text-right">Total Pts</th>
+                    </tr>
+                  </thead>
+                  <tbody id="standings-tbody" class="divide-y divide-slate-800/80 bg-slate-900/40"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Referee / Admin Lobby Result Sheet -->
+            <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-3">
+              <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <div>
+                  <h4 class="text-xs font-bold uppercase tracking-wider text-emerald-300">
+                    Referee: Submit Lobby Result Sheet
+                  </h4>
+                  <p class="text-[11px] text-slate-400">
+                    Auto-calculates placement + kill points from rules_config and pushes live standings via WebSocket.
+                  </p>
+                </div>
+                <div class="flex items-center gap-2">
+                  <select id="lobby-select" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100"></select>
+                  <button id="create-lobby-btn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold">
+                    + New Lobby
+                  </button>
+                </div>
+              </div>
+
+              <div id="lobby-sheet-rows" class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[260px] overflow-y-auto pr-1"></div>
+
+              <div class="flex justify-end pt-2">
+                <button id="submit-lobby-results-btn" type="button" class="px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition disabled:opacity-40">
+                  Submit Lobby Results &amp; Broadcast Standings
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Right Column: Live WebSocket JSON Telemetry Feed (4 cols) -->
+      <aside class="xl:col-span-4 bg-slate-900/90 border border-slate-800 rounded-2xl p-4 flex flex-col h-[700px] shadow-xl">
+        <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div>
+            <h2 class="text-sm font-bold text-white uppercase tracking-wider">
+              Live WebSocket Feed
+            </h2>
+            <p id="ws-url-label" class="text-[11px] font-mono text-slate-400 mt-0.5 truncate">
+              WS /ws/tournaments/—
+            </p>
+          </div>
+          <div class="flex items-center gap-2">
+            <span id="event-count-badge" class="px-2 py-0.5 text-[11px] font-mono rounded bg-slate-800 text-slate-300">
+              0 events
+            </span>
+            <button id="clear-feed-btn" type="button" class="px-2.5 py-1 rounded text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700">
+              Clear
+            </button>
+          </div>
+        </div>
+
+        <div id="telemetry-feed" class="flex-1 overflow-y-auto space-y-2.5 pt-3 pr-1 font-mono text-xs">
+          <div id="empty-feed-hint" class="text-slate-500 text-center py-16">
+            Waiting for live WebSocket events...
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    const GAME_META = {
+      codm: { badge: "CODM", format: "5v5 BO3", color: "bg-amber-950 text-amber-300 border-amber-700/70" },
+      bgmi: { badge: "BGMI", format: "BR Squads", color: "bg-orange-950 text-orange-300 border-orange-700/70" },
+      free_fire: { badge: "FREE FIRE", format: "BR Squads", color: "bg-rose-950 text-rose-300 border-rose-700/70" },
+      fifa: { badge: "FIFA / EA FC", format: "1v1 Knockout", color: "bg-emerald-950 text-emerald-300 border-emerald-700/70" },
+      smash_karts: { badge: "SMASH KARTS", format: "Solo FFA", color: "bg-purple-950 text-purple-300 border-purple-700/70" },
+    };
+
+    const BO1_STEPS = [["A","ban"],["B","ban"],["A","ban"],["B","ban"],["A","ban"],["B","ban"],[null,"decider"]];
+    const BO3_STEPS = [["A","ban"],["B","ban"],["A","pick"],["B","pick"],["A","ban"],["B","ban"],[null,"decider"]];
+    const BO5_STEPS = [["A","ban"],["B","ban"],["A","pick"],["B","pick"],["A","pick"],["B","pick"],[null,"decider"]];
+
+    const state = {
+      tournaments: [],
+      filterGame: "all",
+      activeTournament: null,
+      selectedMatchId: null,
+      selectedLobbyId: null,
+      ws: null,
+      wsTournamentId: null,
+      eventCount: 0,
+    };
+
+    const el = {
+      wsBadge: document.getElementById("ws-status-badge"),
+      wsDot: document.getElementById("ws-status-dot"),
+      wsText: document.getElementById("ws-status-text"),
+      wsUrlLabel: document.getElementById("ws-url-label"),
+      toast: document.getElementById("toast"),
+      eventCardsGrid: document.getElementById("event-cards-grid"),
+      stageGameBadge: document.getElementById("stage-game-badge"),
+      stageFormatBadge: document.getElementById("stage-format-badge"),
+      stageLiveBadge: document.getElementById("stage-live-badge"),
+      stageTitle: document.getElementById("stage-title"),
+      stageRulesHint: document.getElementById("stage-rules-hint"),
+      h2hStage: document.getElementById("h2h-stage"),
+      lobbyStage: document.getElementById("lobby-stage"),
+      bracketGrid: document.getElementById("bracket-grid"),
+      h2hMatchLabel: document.getElementById("h2h-match-label"),
+      h2hMatchStatus: document.getElementById("h2h-match-status"),
+      h2hTeamATag: document.getElementById("h2h-team-a-tag"),
+      h2hTeamAName: document.getElementById("h2h-team-a-name"),
+      h2hTeamBTag: document.getElementById("h2h-team-b-tag"),
+      h2hTeamBName: document.getElementById("h2h-team-b-name"),
+      h2hScoreA: document.getElementById("h2h-score-a"),
+      h2hScoreB: document.getElementById("h2h-score-b"),
+      h2hVetoSection: document.getElementById("h2h-veto-section"),
+      h2hNoVetoBanner: document.getElementById("h2h-no-veto-banner"),
+      h2hVetoHint: document.getElementById("h2h-veto-hint"),
+      h2hVetoPills: document.getElementById("h2h-veto-pills"),
+      h2hVetoPanel: document.getElementById("h2h-veto-panel"),
+      vetoTeamSelect: document.getElementById("veto-team-select"),
+      vetoActionSelect: document.getElementById("veto-action-select"),
+      vetoMapSelect: document.getElementById("veto-map-select"),
+      submitVetoBtn: document.getElementById("submit-veto-btn"),
+      h2hInputMode: document.getElementById("h2h-input-mode"),
+      h2hInputGame: document.getElementById("h2h-input-game"),
+      h2hInputMapA: document.getElementById("h2h-input-map-a"),
+      h2hInputMapB: document.getElementById("h2h-input-map-b"),
+      h2hInputSeriesA: document.getElementById("h2h-input-series-a"),
+      h2hInputSeriesB: document.getElementById("h2h-input-series-b"),
+      submitH2hEventBtn: document.getElementById("submit-h2h-event-btn"),
+      h2hWinABtn: document.getElementById("h2h-win-a-btn"),
+      h2hWinBBtn: document.getElementById("h2h-win-b-btn"),
+      lobbyPills: document.getElementById("lobby-pills"),
+      standingsWinCol: document.getElementById("standings-win-col"),
+      standingsTbody: document.getElementById("standings-tbody"),
+      lobbySelect: document.getElementById("lobby-select"),
+      createLobbyBtn: document.getElementById("create-lobby-btn"),
+      lobbySheetRows: document.getElementById("lobby-sheet-rows"),
+      submitLobbyResultsBtn: document.getElementById("submit-lobby-results-btn"),
+      telemetryFeed: document.getElementById("telemetry-feed"),
+      emptyFeedHint: document.getElementById("empty-feed-hint"),
+      eventCountBadge: document.getElementById("event-count-badge"),
+      clearFeedBtn: document.getElementById("clear-feed-btn"),
+      refreshBtn: document.getElementById("refresh-btn"),
+      seedAllBtn: document.getElementById("seed-all-btn"),
+    };
+
+    function showToast(msg, isError = false) {
+      el.toast.textContent = msg;
+      el.toast.className = isError
+        ? "rounded-xl px-4 py-2.5 text-sm font-medium border bg-rose-950/80 text-rose-200 border-rose-800"
+        : "rounded-xl px-4 py-2.5 text-sm font-medium border bg-emerald-950/80 text-emerald-200 border-emerald-800";
+      setTimeout(() => el.toast.classList.add("hidden"), 4500);
+    }
+
+    function setWsStatus(connected) {
+      if (connected) {
+        el.wsBadge.className = "inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-950/70 text-emerald-300 border border-emerald-800/70 shrink-0";
+        el.wsDot.className = "h-2 w-2 rounded-full bg-emerald-400 animate-pulse";
+        el.wsText.textContent = "Connected";
+      } else {
+        el.wsBadge.className = "inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold bg-rose-950/70 text-rose-300 border border-rose-800/70 shrink-0";
+        el.wsDot.className = "h-2 w-2 rounded-full bg-rose-400";
+        el.wsText.textContent = "Disconnected";
+      }
+    }
+
+    function connectTournamentWs(tournamentId) {
+      if (state.ws && state.wsTournamentId === tournamentId && state.ws.readyState === WebSocket.OPEN) {
+        return;
+      }
+      if (state.ws) {
+        state.ws.onclose = null;
+        state.ws.close();
+        state.ws = null;
+      }
+      state.wsTournamentId = tournamentId;
+      if (!tournamentId) {
+        setWsStatus(false);
+        el.wsUrlLabel.textContent = "WS /ws/tournaments/—";
+        return;
+      }
+
+      const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+      const path = `/ws/tournaments/${tournamentId}`;
+      el.wsUrlLabel.textContent = `WS ${path}`;
+      const ws = new WebSocket(`${proto}//${window.location.host}${path}`);
+      state.ws = ws;
+
+      ws.onopen = () => setWsStatus(true);
+      ws.onclose = () => setWsStatus(false);
+      ws.onerror = () => setWsStatus(false);
+      ws.onmessage = async (event) => {
+        try {
+          const parsed = JSON.parse(event.data);
+          appendTelemetryEvent(parsed);
+          if (state.activeTournament && state.activeTournament.id === tournamentId) {
+            await selectTournament(tournamentId, false);
+          }
+        } catch (err) {
+          console.error("WS parse error", err);
+        }
+      };
+    }
+
+    function appendTelemetryEvent(payload) {
+      if (el.emptyFeedHint) el.emptyFeedHint.remove();
+      state.eventCount += 1;
+      el.eventCountBadge.textContent = `${state.eventCount} event${state.eventCount === 1 ? "" : "s"}`;
+
+      const styles = {
+        veto_update: "bg-indigo-950 text-indigo-300 border-indigo-700",
+        score_update: "bg-cyan-950 text-cyan-300 border-cyan-700",
+        match_completed: "bg-emerald-950 text-emerald-300 border-emerald-700",
+        standings_update: "bg-amber-950 text-amber-300 border-amber-700",
+        bracket_update: "bg-purple-950 text-purple-300 border-purple-700",
+      };
+      const badgeClass = styles[payload.event_type] || "bg-slate-800 text-slate-300 border-slate-700";
+
+      const item = document.createElement("div");
+      item.className = "bg-slate-950/90 border border-slate-800 rounded-lg p-2.5 space-y-1.5";
+      item.innerHTML = `
+        <div class="flex items-center justify-between gap-2">
+          <span class="px-2 py-0.5 rounded border text-[10px] font-bold uppercase ${badgeClass}">${payload.event_type}</span>
+          <span class="text-[10px] text-slate-500">${new Date(payload.timestamp).toLocaleTimeString()}</span>
+        </div>
+        <pre class="text-[11px] text-slate-200 overflow-x-auto whitespace-pre-wrap break-all">${JSON.stringify(payload, null, 2)}</pre>
+      `;
+      el.telemetryFeed.appendChild(item);
+      el.telemetryFeed.scrollTop = el.telemetryFeed.scrollHeight;
+    }
+
+    function renderEventCards() {
+      const filtered = state.filterGame === "all"
+        ? state.tournaments
+        : state.tournaments.filter((t) => t.game_title === state.filterGame);
+
+      if (filtered.length === 0) {
+        el.eventCardsGrid.innerHTML = `
+          <div class="col-span-full bg-slate-900/60 border border-dashed border-slate-800 rounded-xl p-6 text-center text-sm text-slate-400">
+            No tournaments found for this filter. Click <span class="text-cyan-400 font-semibold">+ Seed All 5 Games</span> to populate demo events.
+          </div>`;
+        return;
+      }
+
+      el.eventCardsGrid.innerHTML = filtered.map((t) => {
+        const meta = GAME_META[t.game_title] || { badge: t.game_title.toUpperCase(), format: t.format_type, color: "bg-slate-800 text-slate-200 border-slate-700" };
+        const isActive = state.activeTournament && state.activeTournament.id === t.id;
+        const unit = t.format_type === "ffa_lobby" ? "Players" : (t.format_type === "battle_royale" ? "Squads" : "Teams");
+        const statusBadge = t.status === "active"
+          ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-extrabold bg-emerald-950 text-emerald-300 border border-emerald-700"><span class="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse"></span>LIVE</span>'
+          : `<span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-slate-800 text-slate-300">${t.status}</span>`;
+
+        return `
+          <button
+            type="button"
+            data-tournament-id="${t.id}"
+            class="event-card text-left rounded-xl p-3.5 border transition shadow-md ${
+              isActive
+                ? "bg-slate-800/95 border-cyan-500 ring-1 ring-cyan-500/50"
+                : "bg-slate-900/80 border-slate-800 hover:border-slate-600 hover:bg-slate-800/50"
+            }"
+          >
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <span class="px-2 py-0.5 rounded border text-[10px] font-extrabold ${meta.color}">${meta.badge}</span>
+              ${statusBadge}
+            </div>
+            <div class="text-sm font-bold text-white truncate">${t.title}</div>
+            <div class="flex items-center justify-between text-[11px] text-slate-400 mt-2">
+              <span>${t.rules_config?.label || meta.format}</span>
+              <span class="font-mono">${t.participant_count} ${unit}</span>
+            </div>
+          </button>`;
+      }).join("");
+
+      document.querySelectorAll(".event-card").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.selectedMatchId = null;
+          state.selectedLobbyId = null;
+          selectTournament(btn.dataset.tournamentId, true);
+        });
+      });
+    }
+
+    function renderStage() {
+      const t = state.activeTournament;
+      if (!t) {
+        el.h2hStage.classList.add("hidden");
+        el.lobbyStage.classList.add("hidden");
+        return;
+      }
+
+      const meta = GAME_META[t.game_title] || { badge: t.game_title.toUpperCase(), format: t.format_type, color: "bg-slate-800 text-cyan-300" };
+      el.stageGameBadge.textContent = meta.badge;
+      el.stageFormatBadge.textContent = t.rules_config?.label || meta.format;
+      el.stageTitle.textContent = t.title;
+      el.stageLiveBadge.classList.toggle("hidden", t.status !== "active");
+
+      if (t.format_type === "head_to_head") {
+        el.stageRulesHint.textContent = t.veto_enabled ? "Map Veto: Enabled" : "Map Veto: Disabled";
+        el.lobbyStage.classList.add("hidden");
+        el.h2hStage.classList.remove("hidden");
+        renderH2HStage(t);
+      } else {
+        const killPts = t.rules_config?.kill_points ?? 1;
+        const winPts = t.rules_config?.placement_points?.["1"] ?? 10;
+        const winLabel = t.rules_config?.win_label || "Win";
+        el.stageRulesHint.textContent = `${winLabel}: +${winPts} Place Pts · Kill: +${killPts} Pt`;
+        el.h2hStage.classList.add("hidden");
+        el.lobbyStage.classList.remove("hidden");
+        renderLobbyStage(t);
+      }
+    }
+
+    function renderH2HStage(t) {
+      const teamsById = new Map((t.teams || []).map((tm) => [tm.id, tm]));
+      const matches = t.matches || [];
+
+      if (matches.length === 0) {
+        el.bracketGrid.innerHTML = '<div class="col-span-full text-xs text-slate-400">No bracket generated yet.</div>';
+        return;
+      }
+
+      if (!state.selectedMatchId || !matches.some((m) => m.id === state.selectedMatchId)) {
+        const firstActive = matches.find((m) => m.status !== "completed" && m.team_a_id && m.team_b_id);
+        state.selectedMatchId = (firstActive || matches[0]).id;
+      }
+
+      const rounds = [...new Set(matches.map((m) => m.round_number))].sort((a, b) => a - b);
+      el.bracketGrid.innerHTML = rounds.map((r) => {
+        const rMatches = matches.filter((m) => m.round_number === r);
+        const roundName = r === rounds[rounds.length - 1] ? "Finals" : (r === rounds[rounds.length - 2] && rounds.length >= 2 ? "Semifinals" : `Round ${r}`);
+        return `
+          <div class="space-y-2">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">${roundName}</div>
+            ${rMatches.map((m) => {
+              const ta = m.team_a_id && teamsById.get(m.team_a_id);
+              const tb = m.team_b_id && teamsById.get(m.team_b_id);
+              const selected = m.id === state.selectedMatchId;
+              return `
+                <button type="button" data-match-id="${m.id}" class="match-node w-full text-left rounded-lg p-2.5 border text-xs transition ${
+                  selected ? "bg-slate-800 border-cyan-500" : "bg-slate-950/80 border-slate-800 hover:border-slate-600"
+                }">
+                  <div class="flex items-center justify-between text-[10px] text-slate-400 mb-1">
+                    <span>M#${m.match_number} &middot; BO${m.best_of}</span>
+                    <span class="uppercase font-bold ${m.status === "completed" ? "text-emerald-400" : "text-cyan-400"}">${m.status}</span>
+                  </div>
+                  <div class="flex justify-between font-semibold ${m.winner_id === m.team_a_id && m.winner_id ? "text-emerald-300" : "text-slate-200"}">
+                    <span>${ta ? `[${ta.tag}] ${ta.name}` : "TBD"}</span>
+                    <span class="font-mono">${m.score_a}</span>
+                  </div>
+                  <div class="flex justify-between font-semibold mt-0.5 ${m.winner_id === m.team_b_id && m.winner_id ? "text-emerald-300" : "text-slate-200"}">
+                    <span>${tb ? `[${tb.tag}] ${tb.name}` : "TBD"}</span>
+                    <span class="font-mono">${m.score_b}</span>
+                  </div>
+                </button>`;
+            }).join("")}
+          </div>`;
+      }).join("");
+
+      document.querySelectorAll(".match-node").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.selectedMatchId = btn.dataset.matchId;
+          renderH2HStage(state.activeTournament);
+        });
+      });
+
+      const m = matches.find((x) => x.id === state.selectedMatchId);
+      const teamA = m.team_a_id ? teamsById.get(m.team_a_id) : null;
+      const teamB = m.team_b_id ? teamsById.get(m.team_b_id) : null;
+
+      el.h2hMatchLabel.textContent = `Round ${m.round_number} · Match #${m.match_number} · BO${m.best_of}`;
+      el.h2hMatchStatus.textContent = m.status.toUpperCase();
+      el.h2hTeamATag.textContent = teamA ? `[${teamA.tag}] Seed #${teamA.seed}` : "TBD";
+      el.h2hTeamAName.textContent = teamA ? teamA.name : "Awaiting Winner";
+      el.h2hTeamBTag.textContent = teamB ? `[${teamB.tag}] Seed #${teamB.seed}` : "TBD";
+      el.h2hTeamBName.textContent = teamB ? teamB.name : "Awaiting Winner";
+      el.h2hScoreA.textContent = String(m.score_a);
+      el.h2hScoreB.textContent = String(m.score_b);
+
+      el.h2hWinABtn.textContent = teamA ? `Win [${teamA.tag}]` : "Win Team A";
+      el.h2hWinBBtn.textContent = teamB ? `Win [${teamB.tag}]` : "Win Team B";
+      const canFinish = Boolean(teamA && teamB && m.status !== "completed");
+      el.h2hWinABtn.disabled = !canFinish;
+      el.h2hWinBBtn.disabled = !canFinish;
+
+      if (t.game_title === "fifa") {
+        el.h2hInputMode.value = "Full Time";
+      } else if (el.h2hInputMode.value === "Full Time") {
+        el.h2hInputMode.value = "Hardpoint";
+      }
+
+      if (t.veto_enabled) {
+        el.h2hVetoSection.classList.remove("hidden");
+        el.h2hVetoPanel.classList.remove("hidden");
+        el.h2hNoVetoBanner.classList.add("hidden");
+        renderMatchVetoControls(t, m, teamA, teamB, teamsById);
+      } else {
+        el.h2hVetoSection.classList.add("hidden");
+        el.h2hVetoPanel.classList.add("hidden");
+        el.h2hNoVetoBanner.classList.remove("hidden");
+      }
+    }
+
+    function renderMatchVetoControls(t, m, teamA, teamB, teamsById) {
+      el.vetoTeamSelect.innerHTML = "";
+      if (teamA) el.vetoTeamSelect.add(new Option(`[${teamA.tag}] ${teamA.name}`, teamA.id));
+      if (teamB) el.vetoTeamSelect.add(new Option(`[${teamB.tag}] ${teamB.name}`, teamB.id));
+
+      const vetoes = m.vetoes || [];
+      const usedMaps = new Set(vetoes.map((v) => v.map_name));
+
+      el.h2hVetoPills.innerHTML = vetoes.length === 0
+        ? '<span class="text-slate-500">No map vetoes submitted yet.</span>'
+        : vetoes.map((v) => {
+            const actor = v.team_id && teamsById.get(v.team_id) ? teamsById.get(v.team_id).tag : "AUTO";
+            const cls = v.action === "pick"
+              ? "bg-emerald-950 text-emerald-300 border-emerald-700"
+              : v.action === "decider"
+                ? "bg-amber-950 text-amber-300 border-amber-700"
+                : "bg-rose-950 text-rose-300 border-rose-700";
+            return `<span class="px-2.5 py-1 rounded border ${cls}"><b>#${v.step_order} ${v.action.toUpperCase()}</b> (${actor}) ${v.map_name}</span>`;
+          }).join("");
+
+      const seq = m.best_of === 1 ? BO1_STEPS : (m.best_of === 5 ? BO5_STEPS : BO3_STEPS);
+      if (vetoes.length >= seq.length) {
+        el.h2hVetoHint.textContent = "Veto Complete";
+      } else {
+        const [slot, action] = seq[vetoes.length];
+        const expected = slot === "A" ? teamA : teamB;
+        el.h2hVetoHint.textContent = expected ? `Next: [${expected.tag}] ${action.toUpperCase()}` : "";
+        if (expected) el.vetoTeamSelect.value = expected.id;
+        if (action === "ban" || action === "pick") el.vetoActionSelect.value = action;
+      }
+
+      el.vetoMapSelect.innerHTML = "";
+      for (const mapName of t.map_pool || []) {
+        el.vetoMapSelect.add(new Option(usedMaps.has(mapName) ? `${mapName} (used)` : mapName, mapName));
+      }
+      const nextMap = (t.map_pool || []).find((mp) => !usedMaps.has(mp));
+      if (nextMap) el.vetoMapSelect.value = nextMap;
+    }
+
+    function renderLobbyStage(t) {
+      const winLabel = t.rules_config?.win_label || "Wins";
+      el.standingsWinCol.textContent = winLabel;
+
+      const standings = t.standings || [];
+      if (standings.length === 0) {
+        el.standingsTbody.innerHTML = '<tr><td colspan="7" class="py-6 text-center text-slate-500">No participants registered yet.</td></tr>';
+      } else {
+        el.standingsTbody.innerHTML = standings.map((s) => {
+          const rankBadge = s.rank === 1
+            ? "bg-amber-500/20 text-amber-300 border border-amber-500/50"
+            : s.rank <= 3
+              ? "bg-cyan-500/15 text-cyan-300 border border-cyan-500/40"
+              : "bg-slate-800 text-slate-300";
+          return `
+            <tr class="hover:bg-slate-800/40 transition">
+              <td class="py-2.5 px-3"><span class="inline-flex w-6 h-6 items-center justify-center rounded-md text-xs font-extrabold ${rankBadge}">${s.rank}</span></td>
+              <td class="py-2.5 px-3 font-semibold text-white"><span class="font-mono text-cyan-400 mr-1.5">[${s.team_tag}]</span>${s.team_name}</td>
+              <td class="py-2.5 px-3 text-center font-mono text-slate-300">${s.matches_played}</td>
+              <td class="py-2.5 px-3 text-center font-mono text-emerald-300 font-bold">${s.wins}</td>
+              <td class="py-2.5 px-3 text-center font-mono text-slate-300">${s.placement_points}</td>
+              <td class="py-2.5 px-3 text-center font-mono text-slate-300">${s.kills}</td>
+              <td class="py-2.5 px-3 text-right font-mono font-extrabold text-amber-300">${s.total_points}</td>
+            </tr>`;
+        }).join("");
+      }
+
+      const lobbies = t.lobbies || [];
+      el.lobbyPills.innerHTML = lobbies.map((l) => {
+        const cls = l.status === "completed"
+          ? "bg-emerald-950 text-emerald-300 border-emerald-700"
+          : "bg-slate-800 text-amber-300 border-amber-700/60";
+        return `<span class="px-2 py-0.5 rounded border ${cls}">${l.name} (${l.status})</span>`;
+      }).join("");
+
+      const pendingLobbies = lobbies.filter((l) => l.status !== "completed");
+      el.lobbySelect.innerHTML = "";
+      for (const l of pendingLobbies) {
+        el.lobbySelect.add(new Option(`${l.name} (pending)`, l.id));
+      }
+      if (pendingLobbies.length === 0) {
+        el.lobbySelect.add(new Option("Click '+ New Lobby' first", ""));
+        el.submitLobbyResultsBtn.disabled = true;
+      } else {
+        if (state.selectedLobbyId && pendingLobbies.some((l) => l.id === state.selectedLobbyId)) {
+          el.lobbySelect.value = state.selectedLobbyId;
+        } else {
+          state.selectedLobbyId = pendingLobbies[0].id;
+        }
+        el.submitLobbyResultsBtn.disabled = false;
+      }
+
+      const teams = t.teams || [];
+      el.lobbySheetRows.innerHTML = teams.map((tm, idx) => `
+        <div class="flex items-center justify-between gap-2 bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs">
+          <div class="truncate font-semibold text-slate-200">
+            <span class="font-mono text-cyan-400 mr-1">[${tm.tag}]</span>${tm.name}
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <label class="text-[10px] text-slate-400">Pos</label>
+            <input type="number" min="1" max="${teams.length}" value="${idx + 1}" data-team-id="${tm.id}" class="lobby-pos-input w-12 bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-center text-slate-100" />
+            <label class="text-[10px] text-slate-400">Kills</label>
+            <input type="number" min="0" value="${Math.max(0, 8 - idx)}" data-team-id="${tm.id}" class="lobby-kills-input w-12 bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-center text-slate-100" />
+          </div>
+        </div>`).join("");
+    }
+
+    async function selectTournament(tournamentId, reconnectWs = true) {
+      if (!tournamentId) return;
+      const resp = await fetch(`/api/v1/tournaments/${tournamentId}`);
+      if (!resp.ok) {
+        showToast("Failed to load tournament details.", true);
+        return;
+      }
+      state.activeTournament = await resp.json();
+      renderEventCards();
+      renderStage();
+      if (reconnectWs) connectTournamentWs(tournamentId);
+    }
+
+    async function loadHub() {
+      const resp = await fetch("/api/v1/tournaments");
+      if (!resp.ok) {
+        showToast("Failed to load tournaments.", true);
+        return;
+      }
+      state.tournaments = await resp.json();
+      renderEventCards();
+
+      if (state.tournaments.length === 0) {
+        state.activeTournament = null;
+        renderStage();
+        connectTournamentWs(null);
+        return;
+      }
+
+      const stillExists = state.activeTournament && state.tournaments.some((t) => t.id === state.activeTournament.id);
+      const targetId = stillExists ? state.activeTournament.id : state.tournaments[0].id;
+      await selectTournament(targetId, true);
+    }
+
+    async function seedAllFiveGames() {
+      el.seedAllBtn.disabled = true;
+      try {
+        const resp = await fetch("/api/v1/demo/seed", { method: "POST" });
+        if (!resp.ok) throw new Error("Failed to seed 5-game demo");
+        const created = await resp.json();
+        showToast(`Seeded ${created.length} tournaments: CODM, BGMI, Free Fire, FIFA, and Smash Karts!`);
+        await loadHub();
+      } catch (err) {
+        showToast(err.message || "Seed failed", true);
+      } finally {
+        el.seedAllBtn.disabled = false;
+      }
+    }
+
+    // Event bindings
+    document.querySelectorAll(".filter-tab").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        state.filterGame = tab.dataset.game;
+        document.querySelectorAll(".filter-tab").forEach((btn) => {
+          btn.className = btn === tab
+            ? "filter-tab px-3.5 py-1.5 rounded-lg text-xs font-bold transition bg-cyan-500 text-slate-950"
+            : "filter-tab px-3.5 py-1.5 rounded-lg text-xs font-bold transition bg-slate-800/90 text-slate-300 hover:bg-slate-700";
+        });
+        renderEventCards();
+      });
+    });
+
+    el.refreshBtn.addEventListener("click", loadHub);
+    el.seedAllBtn.addEventListener("click", seedAllFiveGames);
+
+    el.submitVetoBtn.addEventListener("click", async () => {
+      if (!state.selectedMatchId) return;
+      const resp = await fetch(`/api/v1/matches/${state.selectedMatchId}/veto`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          team_id: el.vetoTeamSelect.value,
+          action: el.vetoActionSelect.value,
+          map_name: el.vetoMapSelect.value,
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) return showToast(`Veto rejected (${resp.status}): ${data.detail}`, true);
+      showToast(`Veto recorded: ${data.recorded_steps.map((s) => `${s.action} ${s.map_name}`).join(" -> ")}`);
+      await selectTournament(state.activeTournament.id, false);
+    });
+
+    el.submitH2hEventBtn.addEventListener("click", async () => {
+      if (!state.selectedMatchId) return;
+      const resp = await fetch(`/api/v1/matches/${state.selectedMatchId}/events`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          game_number: Number(el.h2hInputGame.value) || 1,
+          event_type: "score_update",
+          payload: {
+            mode: el.h2hInputMode.value,
+            score_a: Number(el.h2hInputMapA.value) || 0,
+            score_b: Number(el.h2hInputMapB.value) || 0,
+          },
+          series_score_a: Number(el.h2hInputSeriesA.value) || 0,
+          series_score_b: Number(el.h2hInputSeriesB.value) || 0,
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) return showToast(`Score event failed (${resp.status}): ${data.detail}`, true);
+      showToast("Score update published!");
+      await selectTournament(state.activeTournament.id, false);
+    });
+
+    async function completeSelectedMatch(isTeamA) {
+      const m = (state.activeTournament?.matches || []).find((x) => x.id === state.selectedMatchId);
+      if (!m) return;
+      const winnerId = isTeamA ? m.team_a_id : m.team_b_id;
+      const resp = await fetch(`/api/v1/matches/${m.id}/complete`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          winner_id: winnerId,
+          score_a: Number(el.h2hInputSeriesA.value) || 0,
+          score_b: Number(el.h2hInputSeriesB.value) || 0,
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) return showToast(`Complete failed (${resp.status}): ${data.detail}`, true);
+      showToast(data.advanced_to_match_id ? "Match completed & winner advanced!" : "Finals completed!");
+      await selectTournament(state.activeTournament.id, false);
+    }
+
+    el.h2hWinABtn.addEventListener("click", () => completeSelectedMatch(true));
+    el.h2hWinBBtn.addEventListener("click", () => completeSelectedMatch(false));
+
+    el.createLobbyBtn.addEventListener("click", async () => {
+      if (!state.activeTournament) return;
+      const resp = await fetch(`/api/v1/tournaments/${state.activeTournament.id}/lobbies`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      const data = await resp.json();
+      if (!resp.ok) return showToast(`Create lobby failed: ${data.detail}`, true);
+      state.selectedLobbyId = data.id;
+      showToast(`Created ${data.name}`);
+      await selectTournament(state.activeTournament.id, false);
+    });
+
+    el.lobbySelect.addEventListener("change", (e) => {
+      state.selectedLobbyId = e.target.value;
+    });
+
+    el.submitLobbyResultsBtn.addEventListener("click", async () => {
+      const lobbyId = el.lobbySelect.value;
+      if (!lobbyId) return;
+      const posInputs = [...document.querySelectorAll(".lobby-pos-input")];
+      const killInputs = [...document.querySelectorAll(".lobby-kills-input")];
+      const killsByTeam = new Map(killInputs.map((i) => [i.dataset.teamId, Number(i.value) || 0]));
+      const results = posInputs.map((i) => ({
+        team_id: i.dataset.teamId,
+        placement: Number(i.value) || 1,
+        kills: killsByTeam.get(i.dataset.teamId) || 0,
+      }));
+
+      const resp = await fetch(`/api/v1/lobbies/${lobbyId}/results`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ results }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) return showToast(`Results failed (${resp.status}): ${data.detail}`, true);
+      showToast(`Scored ${data.lobby.name} & updated live standings!`);
+      state.selectedLobbyId = null;
+      await selectTournament(state.activeTournament.id, false);
+    });
+
+    el.clearFeedBtn.addEventListener("click", () => {
+      state.eventCount = 0;
+      el.eventCountBadge.textContent = "0 events";
+      el.telemetryFeed.innerHTML = '<div id="empty-feed-hint" class="text-slate-500 text-center py-16">Waiting for live WebSocket events...</div>';
+    });
+
+    loadHub();
+  </script>
+</body>
+</html>

@@ -55,6 +55,7 @@ async def submit_match_veto(
         event = TelemetryEvent(
             event_type="veto_update",
             match_id=match.id,
+            tournament_id=match.tournament_id,
             data=VetoUpdateData(
                 step_order=step.step_order,
                 team_id=step.team_id,
@@ -63,11 +64,12 @@ async def submit_match_veto(
             ).model_dump(mode="json"),
         )
         await redis_pubsub.publish_match_event(match.id, event)
+        await redis_pubsub.publish_tournament_event(match.tournament_id, event)
 
     return VetoSequenceResponse(
         match_id=match.id,
         best_of=match.best_of,
-        recorded_steps=recorded_steps,
+        recorded_steps=recorded_steps,  # type: ignore[arg-type]
         veto_complete=veto_complete,
     )
 
@@ -119,6 +121,7 @@ async def create_match_event(
     telemetry = TelemetryEvent(
         event_type="score_update",
         match_id=match.id,
+        tournament_id=match.tournament_id,
         data=ScoreUpdateData(
             event_id=match_event.id,
             game_number=match_event.game_number,
@@ -129,6 +132,7 @@ async def create_match_event(
         ).model_dump(mode="json"),
     )
     await redis_pubsub.publish_match_event(match.id, telemetry)
+    await redis_pubsub.publish_tournament_event(match.tournament_id, telemetry)
 
     return match_event
 
@@ -159,6 +163,7 @@ async def finalize_match(
     telemetry = TelemetryEvent(
         event_type="match_completed",
         match_id=match.id,
+        tournament_id=match.tournament_id,
         data=MatchCompletedData(
             winner_id=payload.winner_id,
             score_a=match.score_a,
@@ -168,6 +173,7 @@ async def finalize_match(
         ).model_dump(mode="json"),
     )
     await redis_pubsub.publish_match_event(match.id, telemetry)
+    await redis_pubsub.publish_tournament_event(match.tournament_id, telemetry)
 
     team_a_label = f"[{match.team_a.tag}] {match.team_a.name}" if match.team_a else "Team A"
     team_b_label = f"[{match.team_b.tag}] {match.team_b.name}" if match.team_b else "Team B"
@@ -187,7 +193,7 @@ async def finalize_match(
     )
 
     return MatchCompleteResponse(
-        match=match,
+        match=match,  # type: ignore[arg-type]
         advanced_to_match_id=advanced_to_match_id,
         advanced_slot=advanced_slot,
     )

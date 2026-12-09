@@ -30,9 +30,20 @@ BO3_SEQUENCE: tuple[VetoStep, ...] = (
     (None, "decider"),
 )
 
+BO5_SEQUENCE: tuple[VetoStep, ...] = (
+    ("A", "ban"),
+    ("B", "ban"),
+    ("A", "pick"),
+    ("B", "pick"),
+    ("A", "pick"),
+    ("B", "pick"),
+    (None, "decider"),
+)
+
 SEQUENCES_BY_BEST_OF: dict[int, tuple[VetoStep, ...]] = {
     1: BO1_SEQUENCE,
     3: BO3_SEQUENCE,
+    5: BO5_SEQUENCE,
 }
 
 
@@ -58,6 +69,12 @@ async def submit_veto_action(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Match {match_id} not found.",
+        )
+
+    if not match.tournament.veto_enabled:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Map veto is disabled for this tournament.",
         )
 
     if match.status == "completed":

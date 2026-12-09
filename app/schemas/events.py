@@ -43,6 +43,7 @@ class TelemetryEvent(BaseModel):
             "example": {
                 "event_type": "veto_update",
                 "match_id": "550e8400-e29b-41d4-a716-446655440000",
+                "tournament_id": "550e8400-e29b-41d4-a716-446655440099",
                 "timestamp": "2026-12-08T12:30:00Z",
                 "data": {
                     "step_order": 1,
@@ -54,7 +55,15 @@ class TelemetryEvent(BaseModel):
         }
     )
 
-    event_type: Literal["veto_update", "score_update", "match_completed"]
-    match_id: UUID
+    event_type: Literal[
+        "veto_update",
+        "score_update",
+        "match_completed",
+        "standings_update",
+        "bracket_update",
+    ]
+    match_id: UUID | None = None
+    tournament_id: UUID | None = None
+    lobby_id: UUID | None = None
     timestamp: datetime = Field(default_factory=lambda: datetime.now(UTC))
     data: dict[str, Any]

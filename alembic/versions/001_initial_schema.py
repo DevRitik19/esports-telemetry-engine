@@ -1,10 +1,11 @@
-"""Initial schema for tournaments, teams, matches, map vetoes, and match events.
+"""Initial schema for multi-game tournaments, brackets, vetoes, events, and lobbies.
 
 Revision ID: 001_initial_schema
 Revises:
 Create Date: 2026-12-08 00:00:00.000000
 
 """
+
 from collections.abc import Sequence
 
 import sqlalchemy as sa
@@ -26,9 +27,13 @@ def upgrade() -> None:
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("title", sa.String(length=200), nullable=False),
         sa.Column("game", sa.String(length=64), nullable=False),
+        sa.Column("game_title", sa.String(length=64), nullable=False),
         sa.Column("format", sa.String(length=32), nullable=False),
+        sa.Column("format_type", sa.String(length=32), nullable=False),
+        sa.Column("veto_enabled", sa.Boolean(), nullable=False),
         sa.Column("status", sa.String(length=32), nullable=False),
         sa.Column("map_pool", json_type, nullable=False),
+        sa.Column("rules_config", json_type, nullable=False),
         sa.Column(
             "created_at",
             sa.DateTime(timezone=True),
@@ -134,8 +139,73 @@ def upgrade() -> None:
     )
     op.create_index("ix_match_events_match_id", "match_events", ["match_id"], unique=False)
 
+    op.create_table(
+        "lobbies",
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("tournament_id", sa.Uuid(), nullable=False),
+        sa.Column("lobby_number", sa.Integer(), nullable=False),
+        sa.Column("name", sa.String(length=120), nullable=False),
+        sa.Column("map_name", sa.String(length=100), nullable=True),
+        sa.Column("status", sa.String(length=32), nullable=False),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.Column("completed_at", sa.DateTime(timezone=True), nullable=True),
+        sa.ForeignKeyConstraint(["tournament_id"], ["tournaments.id"], ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("id"),
+        sa.UniqueConstraint(
+            "tournament_id",
+            "lobby_number",
+            name="uq_lobbies_tournament_number",
+        ),
+    )
+    op.create_index("ix_lobbies_tournament_id", "lobbies", ["tournament_id"], unique=False)
+
+    op.create_table(
+        "lobby_standings",
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("lobby_id", sa.Uuid(), nullable=False),
+        sa.Column("tournament_id", sa.Uuid(), nullable=False),
+        sa.Column("team_id", sa.Uuid(), nullable=False),
+        sa.Column("placement", sa.Integer(), nullable=False),
+        sa.Column("kills", sa.Integer(), nullable=False),
+        sa.Column("placement_points", sa.Integer(), nullable=False),
+        sa.Column("kill_points", sa.Integer(), nullable=False),
+        sa.Column("wins", sa.Integer(), nullable=False),
+        sa.Column("total_points", sa.Integer(), nullable=False),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.ForeignKeyConstraint(["lobby_id"], ["lobbies.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["team_id"], ["teams.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["tournament_id"], ["tournaments.id"], ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("id"),
+        sa.UniqueConstraint("lobby_id", "placement", name="uq_lobby_standings_lobby_placement"),
+        sa.UniqueConstraint("lobby_id", "team_id", name="uq_lobby_standings_lobby_team"),
+    )
+    op.create_index("ix_lobby_standings_lobby_id", "lobby_standings", ["lobby_id"], unique=False)
+    op.create_index("ix_lobby_standings_team_id", "lobby_standings", ["team_id"], unique=False)
+    op.create_index(
+        "ix_lobby_standings_tournament_id",
+        "lobby_standings",
+        ["tournament_id"],
+        unique=False,
+    )
+
 
 def downgrade() -> None:
+    op.drop_index("ix_lobby_standings_tournament_id", table_name="lobby_standings")
+    op.drop_index("ix_lobby_standings_team_id", table_name="lobby_standings")
+    op.drop_index("ix_lobby_standings_lobby_id", table_name="lobby_standings")
+    op.drop_table("lobby_standings")
+    op.drop_index("ix_lobbies_tournament_id", table_name="lobbies")
+    op.drop_table("lobbies")
     op.drop_index("ix_match_events_match_id", table_name="match_events")
     op.drop_table("match_events")
     op.drop_index("ix_map_vetoes_match_id", table_name="map_vetoes")

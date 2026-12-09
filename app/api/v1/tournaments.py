@@ -2,17 +2,21 @@ import math
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.api.deps import get_app_settings, get_db
+from app.api.deps import get_app_settings, get_db, get_redis_pubsub
 from app.core.config import Settings
+from app.core.redis import RedisPubSubManager
+from app.models.lobby import Lobby
 from app.models.match import Match
 from app.models.tournament import Team, Tournament
+from app.schemas.events import TelemetryEvent
 from app.schemas.tournament import (
+    CumulativeStandingRead,
     GenerateBracketRequest,
     GenerateBracketResponse,
     TeamCreate,
@@ -23,65 +27,100 @@ from app.schemas.tournament import (
 )
 from app.services.bracket_engine import generate_single_elim_bracket
 from app.services.discord_notifier import send_bracket_generated_notification
+from app.services.lobby_engine import (
+    LOBBY_FORMATS,
+    build_lobby_read,
+    get_tournament_standings,
+)
 
 router = APIRouter(prefix="/tournaments", tags=["Tournaments"])
+
+
+def _to_tournament_read(tournament: Tournament, participant_count: int) -> TournamentRead:
+    return TournamentRead(
+        id=tournament.id,
+        title=tournament.title,
+        game=tournament.game,
+        game_title=tournament.game_title,
+        format=tournament.format,
+        format_type=tournament.format_type,
+        veto_enabled=tournament.veto_enabled,
+        status=tournament.status,
+        map_pool=tournament.map_pool,
+        rules_config=tournament.rules_config,
+        participant_count=participant_count,
+        created_at=tournament.created_at,
+    )
 
 
 @router.get(
     "",
     response_model=list[TournamentRead],
     status_code=status.HTTP_200_OK,
-    summary="List all tournaments",
+    summary="List all tournaments with optional game filter",
 )
 async def list_tournaments(
     session: Annotated[AsyncSession, Depends(get_db)],
-) -> list[Tournament]:
+    game_title: Annotated[str | None, Query()] = None,
+) -> list[TournamentRead]:
     """Return all tournaments ordered from newest to oldest."""
-    stmt = select(Tournament).order_by(Tournament.created_at.desc())
-    return list((await session.execute(stmt)).scalars().all())
+    stmt = (
+        select(Tournament)
+        .options(selectinload(Tournament.teams))
+        .order_by(Tournament.created_at.desc())
+    )
+    if game_title:
+        stmt = stmt.where(Tournament.game_title == game_title.lower())
+    tournaments = list((await session.execute(stmt)).scalars().all())
+    return [_to_tournament_read(t, len(t.teams)) for t in tournaments]
 
 
 @router.post(
     "",
     response_model=TournamentRead,
     status_code=status.HTTP_201_CREATED,
-    summary="Create a new tournament and competitive map pool",
+    summary="Create a new multi-game tournament and scoring configuration",
 )
 async def create_tournament(
     payload: TournamentCreate,
     session: Annotated[AsyncSession, Depends(get_db)],
-) -> Tournament:
-    """Create a tournament with an ordered map pool."""
+) -> TournamentRead:
+    """Create a tournament with game-specific format, veto rules, and scoring config."""
     tournament = Tournament(
         title=payload.title,
-        game=payload.game,
-        format=payload.format,
-        map_pool=payload.map_pool,
+        game=payload.game or "codm",
+        game_title=payload.game_title or "codm",
+        format=payload.format or "single_elim",
+        format_type=payload.format_type or "head_to_head",
+        veto_enabled=bool(payload.veto_enabled),
+        map_pool=payload.map_pool or [],
+        rules_config=payload.rules_config or {},
         status="registration",
     )
     session.add(tournament)
     await session.commit()
     await session.refresh(tournament)
-    return tournament
+    return _to_tournament_read(tournament, participant_count=0)
 
 
 @router.get(
     "/{tournament_id}",
     response_model=TournamentDetailRead,
     status_code=status.HTTP_200_OK,
-    summary="Retrieve tournament metadata, teams, and full bracket tree",
+    summary="Retrieve tournament metadata, teams, bracket tree, lobbies, and standings",
 )
 async def get_tournament(
     tournament_id: UUID,
     session: Annotated[AsyncSession, Depends(get_db)],
-) -> Tournament:
-    """Return full tournament details including teams and ordered bracket matches."""
+) -> TournamentDetailRead:
+    """Return full tournament details including teams, bracket matches, lobbies, and standings."""
     stmt = (
         select(Tournament)
         .where(Tournament.id == tournament_id)
         .options(
             selectinload(Tournament.teams),
             selectinload(Tournament.matches).selectinload(Match.vetoes),
+            selectinload(Tournament.lobbies).selectinload(Lobby.results),
         )
     )
     tournament = (await session.execute(stmt)).scalar_one_or_none()
@@ -90,21 +129,65 @@ async def get_tournament(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Tournament {tournament_id} not found.",
         )
-    return tournament
+
+    teams_by_id = {team.id: team for team in tournament.teams}
+    lobby_reads = [build_lobby_read(lobby, teams_by_id) for lobby in tournament.lobbies]
+    standings: list[CumulativeStandingRead] = []
+    if tournament.format_type in LOBBY_FORMATS:
+        standings = await get_tournament_standings(session, tournament.id)
+
+    return TournamentDetailRead(
+        id=tournament.id,
+        title=tournament.title,
+        game=tournament.game,
+        game_title=tournament.game_title,
+        format=tournament.format,
+        format_type=tournament.format_type,
+        veto_enabled=tournament.veto_enabled,
+        status=tournament.status,
+        map_pool=tournament.map_pool,
+        rules_config=tournament.rules_config,
+        participant_count=len(tournament.teams),
+        created_at=tournament.created_at,
+        teams=tournament.teams,  # type: ignore[arg-type]
+        matches=tournament.matches,  # type: ignore[arg-type]
+        lobbies=lobby_reads,
+        standings=standings,
+    )
+
+
+@router.get(
+    "/{tournament_id}/standings",
+    response_model=list[CumulativeStandingRead],
+    status_code=status.HTTP_200_OK,
+    summary="Retrieve cumulative Battle Royale or Solo FFA tournament standings",
+)
+async def list_tournament_standings(
+    tournament_id: UUID,
+    session: Annotated[AsyncSession, Depends(get_db)],
+) -> list[CumulativeStandingRead]:
+    """Return cumulative leaderboard sorted by total points, wins, and kills."""
+    tournament = await session.get(Tournament, tournament_id)
+    if tournament is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Tournament {tournament_id} not found.",
+        )
+    return await get_tournament_standings(session, tournament_id)
 
 
 @router.post(
     "/{tournament_id}/teams",
     response_model=TeamRead,
     status_code=status.HTTP_201_CREATED,
-    summary="Register a seeded team in a tournament",
+    summary="Register a seeded team, squad, or solo player in a tournament",
 )
 async def register_team(
     tournament_id: UUID,
     payload: TeamCreate,
     session: Annotated[AsyncSession, Depends(get_db)],
 ) -> Team:
-    """Register a team with a unique integer seed inside a tournament."""
+    """Register a participant with a unique integer seed inside a tournament."""
     tournament = await session.get(Tournament, tournament_id)
     if tournament is None:
         raise HTTPException(
@@ -112,10 +195,16 @@ async def register_team(
             detail=f"Tournament {tournament_id} not found.",
         )
 
-    if tournament.status != "registration":
+    if tournament.format_type == "head_to_head" and tournament.status != "registration":
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Cannot register teams after bracket generation has started.",
+        )
+
+    if tournament.status == "completed":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cannot register participants in a completed tournament.",
         )
 
     existing_seed_stmt = select(Team.id).where(
@@ -158,6 +247,7 @@ async def generate_bracket(
     tournament_id: UUID,
     background_tasks: BackgroundTasks,
     session: Annotated[AsyncSession, Depends(get_db)],
+    redis_pubsub: Annotated[RedisPubSubManager, Depends(get_redis_pubsub)],
     settings: Annotated[Settings, Depends(get_app_settings)],
     payload: Annotated[GenerateBracketRequest | None, Body()] = None,
 ) -> GenerateBracketResponse:
@@ -170,6 +260,19 @@ async def generate_bracket(
     )
 
     total_rounds = int(math.log2(len(tournament.teams)))
+    await redis_pubsub.publish_tournament_event(
+        tournament.id,
+        TelemetryEvent(
+            event_type="bracket_update",
+            tournament_id=tournament.id,
+            data={
+                "status": tournament.status,
+                "total_rounds": total_rounds,
+                "total_matches": len(matches),
+            },
+        ),
+    )
+
     background_tasks.add_task(
         send_bracket_generated_notification,
         settings.DISCORD_WEBHOOK_URL,
@@ -184,5 +287,5 @@ async def generate_bracket(
         status=tournament.status,
         total_rounds=total_rounds,
         total_matches=len(matches),
-        matches=matches,
+        matches=matches,  # type: ignore[arg-type]
     )

@@ -57,7 +57,7 @@ def test_demo_playground_and_list_tournaments(test_app):
         demo_resp = client.get("/demo")
         assert demo_resp.status_code == 200
         assert "text/html" in demo_resp.headers["content-type"]
-        assert "Esports Live Telemetry Playground" in demo_resp.text
+        assert "Esports Tournament &amp; Live Telemetry Hub" in demo_resp.text
 
         tournament_id, _ = _bootstrap_match(client)
         list_resp = client.get("/api/v1/tournaments")

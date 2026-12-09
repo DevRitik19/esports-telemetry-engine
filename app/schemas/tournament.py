@@ -2,18 +2,21 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from app.core.presets import FormatType, GameTitle, get_game_preset
 
 
 class TournamentCreate(BaseModel):
-    """Request payload for creating a new tournament."""
+    """Request payload for creating a new multi-game tournament."""
 
     model_config = ConfigDict(
         json_schema_extra={
             "example": {
                 "title": "CODM Collegiate Championship 2026",
-                "game": "codm",
-                "format": "single_elim",
+                "game_title": "codm",
+                "format_type": "head_to_head",
+                "veto_enabled": True,
                 "map_pool": [
                     "Summit",
                     "Hacienda",
@@ -28,19 +31,63 @@ class TournamentCreate(BaseModel):
     )
 
     title: str = Field(..., min_length=2, max_length=200)
-    game: str = Field(default="codm", min_length=2, max_length=64)
-    format: Literal["single_elim"] = "single_elim"
-    map_pool: list[str] = Field(..., min_length=1)
+    game: str | None = Field(default=None, min_length=2, max_length=64)
+    game_title: GameTitle | None = None
+    format: str | None = Field(default=None, max_length=32)
+    format_type: FormatType | None = None
+    veto_enabled: bool | None = None
+    map_pool: list[str] | None = None
+    rules_config: dict[str, Any] | None = None
 
     @field_validator("map_pool")
     @classmethod
-    def validate_map_pool(cls, value: list[str]) -> list[str]:
+    def validate_map_pool(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return None
         cleaned = [m.strip() for m in value if m.strip()]
         if len(cleaned) != len(value):
             raise ValueError("map_pool cannot contain blank map names.")
         if len(set(cleaned)) != len(cleaned):
             raise ValueError("map_pool entries must be unique.")
         return cleaned
+
+    @model_validator(mode="after")
+    def populate_game_defaults(self) -> "TournamentCreate":
+        resolved_game = (self.game_title or self.game or "codm").lower()
+        preset = get_game_preset(resolved_game)
+
+        self.game_title = preset.game_title if resolved_game in {
+            "codm",
+            "bgmi",
+            "free_fire",
+            "fifa",
+            "smash_karts",
+        } else self.game_title or "codm"
+        self.game = self.game or resolved_game
+
+        if self.format_type is None:
+            if self.format in {"battle_royale", "ffa_lobby", "head_to_head"}:
+                self.format_type = self.format  # type: ignore[assignment]
+            else:
+                self.format_type = preset.format_type
+
+        if self.format is None:
+            self.format = (
+                "single_elim"
+                if self.format_type == "head_to_head"
+                else self.format_type
+            )
+
+        if self.veto_enabled is None:
+            self.veto_enabled = preset.veto_enabled
+
+        if self.map_pool is None:
+            self.map_pool = list(preset.default_map_pool)
+
+        if self.rules_config is None:
+            self.rules_config = dict(preset.rules_config)
+
+        return self
 
 
 class TournamentRead(BaseModel):
@@ -51,14 +98,19 @@ class TournamentRead(BaseModel):
     id: UUID
     title: str
     game: str
+    game_title: str
     format: str
+    format_type: str
+    veto_enabled: bool
     status: str
     map_pool: list[str]
+    rules_config: dict[str, Any]
+    participant_count: int = 0
     created_at: datetime
 
 
 class TeamCreate(BaseModel):
-    """Request payload for registering a seeded team."""
+    """Request payload for registering a seeded team, squad, or solo player."""
 
     model_config = ConfigDict(
         json_schema_extra={
@@ -84,7 +136,7 @@ class TeamCreate(BaseModel):
 
 
 class TeamRead(BaseModel):
-    """Registered team response."""
+    """Registered team, squad, or solo player response."""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -236,7 +288,7 @@ class GenerateBracketRequest(BaseModel):
         }
     )
 
-    best_of: Literal[1, 3] = 3
+    best_of: Literal[1, 3, 5] = 3
 
 
 class GenerateBracketResponse(BaseModel):
@@ -249,8 +301,112 @@ class GenerateBracketResponse(BaseModel):
     matches: list[MatchRead]
 
 
+class LobbyCreate(BaseModel):
+    """Request payload for creating a Battle Royale or Solo FFA lobby."""
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "name": "Match 1 — Erangel",
+                "lobby_number": 1,
+                "map_name": "Erangel",
+            }
+        }
+    )
+
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    lobby_number: int | None = Field(default=None, ge=1)
+    map_name: str | None = Field(default=None, max_length=100)
+
+
+class LobbyResultEntry(BaseModel):
+    """Single squad or solo player placement and kills within a lobby."""
+
+    team_id: UUID
+    placement: int = Field(..., ge=1)
+    kills: int = Field(default=0, ge=0)
+
+
+class LobbyResultsSubmit(BaseModel):
+    """Request payload for recording placements and kills in a lobby."""
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "results": [
+                    {"team_id": "550e8400-e29b-41d4-a716-446655440001", "placement": 1, "kills": 12},
+                    {"team_id": "550e8400-e29b-41d4-a716-446655440002", "placement": 2, "kills": 7},
+                ]
+            }
+        }
+    )
+
+    results: list[LobbyResultEntry] = Field(..., min_length=1)
+
+
+class LobbyStandingRead(BaseModel):
+    """Computed points entry for a single lobby."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    lobby_id: UUID
+    tournament_id: UUID
+    team_id: UUID
+    team_name: str = ""
+    team_tag: str = ""
+    placement: int
+    kills: int
+    placement_points: int
+    kill_points: int
+    wins: int
+    total_points: int
+    created_at: datetime
+
+
+class LobbyRead(BaseModel):
+    """Lobby representation including recorded participant results."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    tournament_id: UUID
+    lobby_number: int
+    name: str
+    map_name: str | None
+    status: str
+    created_at: datetime
+    completed_at: datetime | None
+    results: list[LobbyStandingRead] = Field(default_factory=list)
+
+
+class CumulativeStandingRead(BaseModel):
+    """Aggregated leaderboard row across all completed lobbies in a tournament."""
+
+    rank: int
+    team_id: UUID
+    team_name: str
+    team_tag: str
+    seed: int
+    matches_played: int
+    wins: int
+    placement_points: int
+    kills: int
+    kill_points: int
+    total_points: int
+
+
+class LobbyResultsResponse(BaseModel):
+    """Response returned after scoring a BR or FFA lobby."""
+
+    lobby: LobbyRead
+    standings: list[CumulativeStandingRead]
+
+
 class TournamentDetailRead(TournamentRead):
-    """Full tournament view including registered teams and bracket tree."""
+    """Full tournament view including teams, bracket matches, lobbies, and standings."""
 
     teams: list[TeamRead] = Field(default_factory=list)
     matches: list[MatchRead] = Field(default_factory=list)
+    lobbies: list[LobbyRead] = Field(default_factory=list)
+    standings: list[CumulativeStandingRead] = Field(default_factory=list)

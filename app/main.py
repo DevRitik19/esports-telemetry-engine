@@ -12,6 +12,8 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_db
+from app.api.v1.demo import router as demo_router
+from app.api.v1.lobbies import router as lobbies_router
 from app.api.v1.matches import router as matches_router
 from app.api.v1.tournaments import router as tournaments_router
 from app.api.v1.ws import router as ws_router
@@ -71,19 +73,27 @@ def create_app() -> FastAPI:
 
     application.include_router(tournaments_router, prefix="/api/v1")
     application.include_router(matches_router, prefix="/api/v1")
+    application.include_router(lobbies_router, prefix="/api/v1")
+    application.include_router(demo_router, prefix="/api/v1")
     application.include_router(ws_router)
 
-    demo_html_path = Path(__file__).resolve().parent / "static" / "demo.html"
+    hub_html_path = Path(__file__).resolve().parent / "static" / "index.html"
 
     @application.get(
-        "/demo",
-        tags=["Playground"],
-        summary="Serve the interactive live telemetry playground",
+        "/",
+        tags=["Portal"],
+        summary="Serve the Multi-Game Esports Public Hub UI",
         include_in_schema=False,
     )
-    async def telemetry_playground() -> FileResponse:
-        """Serve the single-file interactive WebSocket telemetry dashboard."""
-        return FileResponse(demo_html_path, media_type="text/html")
+    @application.get(
+        "/demo",
+        tags=["Portal"],
+        summary="Serve the Multi-Game Esports Public Hub UI",
+        include_in_schema=False,
+    )
+    async def public_hub_portal() -> FileResponse:
+        """Serve the responsive multi-game live telemetry hub."""
+        return FileResponse(hub_html_path, media_type="text/html")
 
     @application.get("/health", tags=["Health"], summary="Verify PostgreSQL and Redis connectivity")
     async def health_check(session: Annotated[AsyncSession, Depends(get_db)]) -> JSONResponse:
