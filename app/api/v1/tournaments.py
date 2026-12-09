@@ -2,8 +2,17 @@ import math
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Query, status
-from sqlalchemy import select
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Body,
+    Depends,
+    HTTPException,
+    Query,
+    Response,
+    status,
+)
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -24,6 +33,7 @@ from app.schemas.tournament import (
     TournamentCreate,
     TournamentDetailRead,
     TournamentRead,
+    TournamentScheduleUpdate,
 )
 from app.services.bracket_engine import generate_single_elim_bracket
 from app.services.discord_notifier import send_bracket_generated_notification
@@ -48,6 +58,8 @@ def _to_tournament_read(tournament: Tournament, participant_count: int) -> Tourn
         status=tournament.status,
         map_pool=tournament.map_pool,
         rules_config=tournament.rules_config,
+        registration_closes_at=tournament.registration_closes_at,
+        starts_at=tournament.starts_at,
         participant_count=participant_count,
         created_at=tournament.created_at,
     )
@@ -96,6 +108,8 @@ async def create_tournament(
         veto_enabled=bool(payload.veto_enabled),
         map_pool=payload.map_pool or [],
         rules_config=payload.rules_config or {},
+        registration_closes_at=payload.registration_closes_at,
+        starts_at=payload.starts_at,
         status="registration",
     )
     session.add(tournament)
@@ -148,6 +162,8 @@ async def get_tournament(
         status=tournament.status,
         map_pool=tournament.map_pool,
         rules_config=tournament.rules_config,
+        registration_closes_at=tournament.registration_closes_at,
+        starts_at=tournament.starts_at,
         participant_count=len(tournament.teams),
         created_at=tournament.created_at,
         teams=tournament.teams,  # type: ignore[arg-type]
@@ -197,7 +213,7 @@ async def register_team(
             detail=f"Tournament {tournament_id} not found.",
         )
 
-    if tournament.format_type == "head_to_head" and tournament.status != "registration":
+    if tournament.format_type == "head_to_head" and tournament.status not in {"registration", "upcoming"}:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Cannot register teams after bracket generation has started.",
@@ -292,3 +308,110 @@ async def generate_bracket(
         total_matches=len(matches),
         matches=matches,  # type: ignore[arg-type]
     )
+
+
+@router.patch(
+    "/{tournament_id}/schedule",
+    response_model=TournamentRead,
+    status_code=status.HTTP_200_OK,
+    summary="Update tournament registration deadline, kickoff time, or status",
+    dependencies=[Depends(require_admin_key)],
+)
+async def update_tournament_schedule(
+    tournament_id: UUID,
+    payload: TournamentScheduleUpdate,
+    session: Annotated[AsyncSession, Depends(get_db)],
+    redis_pubsub: Annotated[RedisPubSubManager, Depends(get_redis_pubsub)],
+) -> TournamentRead:
+    """Update registration_closes_at, starts_at, or status and broadcast schedule_update."""
+    stmt = (
+        select(Tournament)
+        .where(Tournament.id == tournament_id)
+        .options(selectinload(Tournament.teams))
+    )
+    tournament = (await session.execute(stmt)).scalar_one_or_none()
+    if tournament is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Tournament {tournament_id} not found.",
+        )
+
+    fields_set = payload.model_fields_set
+    if "registration_closes_at" in fields_set:
+        tournament.registration_closes_at = payload.registration_closes_at
+    if "starts_at" in fields_set:
+        tournament.starts_at = payload.starts_at
+    if "status" in fields_set and payload.status is not None:
+        tournament.status = payload.status
+
+    await session.commit()
+    await session.refresh(tournament)
+
+    read_model = _to_tournament_read(tournament, len(tournament.teams))
+    await redis_pubsub.publish_tournament_event(
+        tournament.id,
+        TelemetryEvent(
+            event_type="schedule_update",
+            tournament_id=tournament.id,
+            data={
+                "registration_closes_at": (
+                    tournament.registration_closes_at.isoformat()
+                    if tournament.registration_closes_at
+                    else None
+                ),
+                "starts_at": (
+                    tournament.starts_at.isoformat() if tournament.starts_at else None
+                ),
+                "status": tournament.status,
+            },
+        ),
+    )
+    return read_model
+
+
+@router.delete(
+    "/{tournament_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete a tournament and all child teams, matches, lobbies, and standings",
+    dependencies=[Depends(require_admin_key)],
+)
+async def delete_tournament(
+    tournament_id: UUID,
+    session: Annotated[AsyncSession, Depends(get_db)],
+    redis_pubsub: Annotated[RedisPubSubManager, Depends(get_redis_pubsub)],
+) -> Response:
+    """Cascade-delete a tournament and broadcast tournament_deleted over WebSockets."""
+    stmt = (
+        select(Tournament)
+        .where(Tournament.id == tournament_id)
+        .options(
+            selectinload(Tournament.teams),
+            selectinload(Tournament.matches).selectinload(Match.vetoes),
+            selectinload(Tournament.matches).selectinload(Match.events),
+            selectinload(Tournament.lobbies).selectinload(Lobby.results),
+        )
+    )
+    tournament = (await session.execute(stmt)).scalar_one_or_none()
+    if tournament is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Tournament {tournament_id} not found.",
+        )
+
+    await session.execute(
+        update(Match)
+        .where(Match.tournament_id == tournament_id)
+        .values(next_match_id=None)
+    )
+    await session.delete(tournament)
+    await session.commit()
+
+    await redis_pubsub.publish_tournament_event(
+        tournament_id,
+        TelemetryEvent(
+            event_type="tournament_deleted",
+            tournament_id=tournament_id,
+            data={"tournament_id": str(tournament_id)},
+        ),
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

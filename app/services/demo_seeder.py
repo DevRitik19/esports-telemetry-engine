@@ -1,3 +1,5 @@
+from datetime import UTC, datetime, timedelta
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.presets import get_game_preset
@@ -31,6 +33,7 @@ async def _register_teams(
 async def seed_all_five_games(session: AsyncSession) -> list[Tournament]:
     """Populate realistic tournaments, participants, and initial results for all 5 games."""
     created: list[Tournament] = []
+    now = datetime.now(UTC)
 
     # 1. CODM (5v5 BO3, Head-to-Head, Veto Enabled)
     codm_preset = get_game_preset("codm")
@@ -44,6 +47,8 @@ async def seed_all_five_games(session: AsyncSession) -> list[Tournament]:
         status="registration",
         map_pool=list(codm_preset.default_map_pool),
         rules_config=dict(codm_preset.rules_config),
+        registration_closes_at=now - timedelta(hours=2),
+        starts_at=now - timedelta(hours=1),
     )
     session.add(codm)
     await session.flush()
@@ -76,6 +81,8 @@ async def seed_all_five_games(session: AsyncSession) -> list[Tournament]:
         status="registration",
         map_pool=list(bgmi_preset.default_map_pool),
         rules_config=dict(bgmi_preset.rules_config),
+        registration_closes_at=now - timedelta(hours=3),
+        starts_at=now - timedelta(hours=1, minutes=30),
     )
     session.add(bgmi)
     await session.flush()
@@ -123,6 +130,8 @@ async def seed_all_five_games(session: AsyncSession) -> list[Tournament]:
         status="registration",
         map_pool=list(ff_preset.default_map_pool),
         rules_config=dict(ff_preset.rules_config),
+        registration_closes_at=now - timedelta(hours=2, minutes=30),
+        starts_at=now - timedelta(minutes=45),
     )
     session.add(free_fire)
     await session.flush()
@@ -170,6 +179,8 @@ async def seed_all_five_games(session: AsyncSession) -> list[Tournament]:
         status="registration",
         map_pool=list(fifa_preset.default_map_pool),
         rules_config=dict(fifa_preset.rules_config),
+        registration_closes_at=now + timedelta(hours=2, minutes=15),
+        starts_at=now + timedelta(hours=4),
     )
     session.add(fifa)
     await session.flush()
@@ -206,6 +217,8 @@ async def seed_all_five_games(session: AsyncSession) -> list[Tournament]:
         status="registration",
         map_pool=list(sk_preset.default_map_pool),
         rules_config=dict(sk_preset.rules_config),
+        registration_closes_at=now - timedelta(minutes=30),
+        starts_at=now + timedelta(minutes=45),
     )
     session.add(smash_karts)
     await session.flush()

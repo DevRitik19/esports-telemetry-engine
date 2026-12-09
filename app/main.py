@@ -6,6 +6,7 @@ from typing import Annotated, Any
 from fastapi import Depends, FastAPI, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from redis.exceptions import RedisError
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -77,7 +78,9 @@ def create_app() -> FastAPI:
     application.include_router(demo_router, prefix="/api/v1")
     application.include_router(ws_router)
 
-    hub_html_path = Path(__file__).resolve().parent / "static" / "index.html"
+    static_dir = Path(__file__).resolve().parent / "static"
+    application.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+    hub_html_path = static_dir / "index.html"
 
     @application.get(
         "/",

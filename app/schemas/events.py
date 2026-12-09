@@ -61,6 +61,8 @@ class TelemetryEvent(BaseModel):
         "match_completed",
         "standings_update",
         "bracket_update",
+        "schedule_update",
+        "tournament_deleted",
     ]
     match_id: UUID | None = None
     tournament_id: UUID | None = None

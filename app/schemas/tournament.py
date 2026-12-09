@@ -47,6 +47,8 @@ class TournamentCreate(BaseModel):
     veto_enabled: bool | None = None
     map_pool: list[str] | None = None
     rules_config: dict[str, Any] | None = None
+    registration_closes_at: datetime | None = None
+    starts_at: datetime | None = None
 
     @field_validator("map_pool")
     @classmethod
@@ -114,8 +116,18 @@ class TournamentRead(BaseModel):
     status: str
     map_pool: list[str]
     rules_config: dict[str, Any]
+    registration_closes_at: datetime | None = None
+    starts_at: datetime | None = None
     participant_count: int = 0
     created_at: datetime
+
+
+class TournamentScheduleUpdate(BaseModel):
+    """Request payload for updating tournament registration/kickoff timeline or status."""
+
+    registration_closes_at: datetime | None = None
+    starts_at: datetime | None = None
+    status: Literal["upcoming", "live", "registration", "active", "completed"] | None = None
 
 
 class TeamCreate(BaseModel):
@@ -341,5 +353,6 @@ __all__ = [
     "TournamentCreate",
     "TournamentDetailRead",
     "TournamentRead",
+    "TournamentScheduleUpdate",
     "VetoSequenceResponse",
 ]

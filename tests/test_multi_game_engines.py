@@ -108,6 +108,11 @@ def test_public_hub_root_and_demo_seed_endpoint(test_app, admin_headers):
         assert demo_resp.status_code == 200
         assert "text/html" in demo_resp.headers["content-type"]
 
+        for asset_name in ("codm.png", "bgmi.png", "freefire.png", "fifa.png", "smashkarts.png"):
+            asset_resp = client.get(f"/static/assets/{asset_name}")
+            assert asset_resp.status_code == 200
+            assert len(asset_resp.content) > 1000
+
         seed_resp = client.post("/api/v1/demo/seed", headers=admin_headers)
         assert seed_resp.status_code == 201
         seeded = seed_resp.json()
@@ -391,3 +396,101 @@ async def test_smash_karts_solo_ffa_lobby_standings(client):
     get_standings = await client.get(f"/api/v1/tournaments/{t_id}/standings")
     assert get_standings.status_code == 200
     assert get_standings.json()[0]["team_id"] == players[0]["id"]
+
+
+def test_tournament_timeline_timestamps_and_schedule_update(test_app, admin_headers):
+    with TestClient(test_app) as client:
+        reg_close = "2026-12-10T10:00:00Z"
+        kickoff = "2026-12-10T12:00:00Z"
+        create_resp = client.post(
+            "/api/v1/tournaments",
+            headers=admin_headers,
+            json={
+                "title": "Timeline Championship",
+                "game_title": "codm",
+                "registration_closes_at": reg_close,
+                "starts_at": kickoff,
+            },
+        )
+        assert create_resp.status_code == 201
+        created = create_resp.json()
+        t_id = created["id"]
+        assert created["registration_closes_at"].startswith("2026-12-10T10:00:00")
+        assert created["starts_at"].startswith("2026-12-10T12:00:00")
+
+        # Unauthenticated PATCH /schedule returns 401
+        unauth_patch = client.patch(
+            f"/api/v1/tournaments/{t_id}/schedule",
+            json={"status": "live"},
+        )
+        assert unauth_patch.status_code == 401
+
+        with client.websocket_connect(f"/ws/tournaments/{t_id}") as ws_t:
+            new_reg = "2026-12-11T09:30:00Z"
+            new_start = "2026-12-11T11:30:00Z"
+            patch_resp = client.patch(
+                f"/api/v1/tournaments/{t_id}/schedule",
+                headers=admin_headers,
+                json={
+                    "registration_closes_at": new_reg,
+                    "starts_at": new_start,
+                    "status": "live",
+                },
+            )
+            assert patch_resp.status_code == 200
+            updated = patch_resp.json()
+            assert updated["registration_closes_at"].startswith("2026-12-11T09:30:00")
+            assert updated["starts_at"].startswith("2026-12-11T11:30:00")
+            assert updated["status"] == "live"
+
+            ws_msg = ws_t.receive_json()
+            assert ws_msg["event_type"] == "schedule_update"
+            assert ws_msg["data"]["status"] == "live"
+
+
+def test_delete_tournament_requires_admin_key_and_cascades(test_app, admin_headers):
+    with TestClient(test_app) as client:
+        seed_resp = client.post("/api/v1/demo/seed", headers=admin_headers)
+        assert seed_resp.status_code == 201
+        seeded = seed_resp.json()
+        # Pick both an H2H tournament (CODM with bracket matches) and a lobby tournament (BGMI)
+        codm = next(t for t in seeded if t["game_title"] == "codm")
+        bgmi = next(t for t in seeded if t["game_title"] == "bgmi")
+
+        # Missing or wrong X-Admin-Key -> 401 Unauthorized
+        assert client.delete(f"/api/v1/tournaments/{codm['id']}").status_code == 401
+        assert (
+            client.delete(
+                f"/api/v1/tournaments/{codm['id']}",
+                headers={"X-Admin-Key": "wrong-key"},
+            ).status_code
+            == 401
+        )
+
+        # Authenticated DELETE cascades cleanly -> 204, followed by 404 on GET
+        with client.websocket_connect(f"/ws/tournaments/{codm['id']}") as ws_codm:
+            del_codm = client.delete(
+                f"/api/v1/tournaments/{codm['id']}",
+                headers=admin_headers,
+            )
+            assert del_codm.status_code == 204
+            ws_msg = ws_codm.receive_json()
+            assert ws_msg["event_type"] == "tournament_deleted"
+
+        assert client.get(f"/api/v1/tournaments/{codm['id']}").status_code == 404
+
+        del_bgmi = client.delete(
+            f"/api/v1/tournaments/{bgmi['id']}",
+            headers=admin_headers,
+        )
+        assert del_bgmi.status_code == 204
+        assert client.get(f"/api/v1/tournaments/{bgmi['id']}").status_code == 404
+
+        # Deleting again returns 404
+        assert (
+            client.delete(
+                f"/api/v1/tournaments/{bgmi['id']}",
+                headers=admin_headers,
+            ).status_code
+            == 404
+        )

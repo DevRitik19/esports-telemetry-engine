@@ -56,6 +56,8 @@ async def seed_demo_hub(
             status=t.status,
             map_pool=t.map_pool,
             rules_config=t.rules_config,
+            registration_closes_at=t.registration_closes_at,
+            starts_at=t.starts_at,
             participant_count=len(t.teams),
             created_at=t.created_at,
         )
