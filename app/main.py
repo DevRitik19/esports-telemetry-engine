@@ -110,11 +110,9 @@ def create_app() -> FastAPI:
         try:
             redis_pubsub: RedisPubSubManager = application.state.redis_pubsub
             if not await redis_pubsub.ping():
-                redis_status = "error: ping failed"
-                healthy = False
-        except (RedisError, OSError) as exc:
-            redis_status = f"error: {exc.__class__.__name__}"
-            healthy = False
+                redis_status = "fallback"
+        except (RedisError, OSError):
+            redis_status = "fallback"
 
         body: dict[str, Any] = {
             "status": "ok" if healthy else "degraded",

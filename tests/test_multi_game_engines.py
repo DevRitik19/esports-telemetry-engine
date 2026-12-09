@@ -1,19 +1,114 @@
 import pytest
+from redis.exceptions import ConnectionError as RedisConnectionError
 from starlette.testclient import TestClient
 
+from app.core.config import Settings
 
-def test_public_hub_root_and_demo_seed_endpoint(test_app):
+
+def test_database_url_normalization():
+    pg_legacy = Settings(DATABASE_URL="postgres://user:pass@host:5432/db")
+    assert pg_legacy.DATABASE_URL == "postgresql+asyncpg://user:pass@host:5432/db"
+
+    pg_standard = Settings(DATABASE_URL="postgresql://user:pass@host:5432/db")
+    assert pg_standard.DATABASE_URL == "postgresql+asyncpg://user:pass@host:5432/db"
+
+    pg_async = Settings(DATABASE_URL="postgresql+asyncpg://user:pass@host:5432/db")
+    assert pg_async.DATABASE_URL == "postgresql+asyncpg://user:pass@host:5432/db"
+
+
+def test_admin_key_protects_write_endpoints_while_reads_remain_public(test_app, admin_headers):
+    with TestClient(test_app) as client:
+        # Public GET endpoints succeed without X-Admin-Key
+        assert client.get("/").status_code == 200
+        assert client.get("/health").status_code == 200
+        assert client.get("/api/v1/tournaments").status_code == 200
+
+        # Unauthenticated / wrong-key POST requests return 401
+        assert client.post("/api/v1/demo/seed").status_code == 401
+        assert (
+            client.post(
+                "/api/v1/demo/seed",
+                headers={"X-Admin-Key": "wrong-key"},
+            ).status_code
+            == 401
+        )
+        assert (
+            client.post(
+                "/api/v1/tournaments",
+                json={"title": "Unauth Cup", "game_title": "codm"},
+            ).status_code
+            == 401
+        )
+        assert client.post("/api/v1/admin/verify").status_code == 401
+
+        # Valid X-Admin-Key succeeds
+        verify_ok = client.post("/api/v1/admin/verify", headers=admin_headers)
+        assert verify_ok.status_code == 200
+        assert verify_ok.json() == {"authenticated": True}
+
+        seed_ok = client.post("/api/v1/demo/seed", headers=admin_headers)
+        assert seed_ok.status_code == 201
+        t_id = seed_ok.json()[0]["id"]
+
+        # Unauthenticated mutations on nested resources return 401
+        assert (
+            client.post(
+                f"/api/v1/tournaments/{t_id}/teams",
+                json={"name": "Rogue", "tag": "ROG", "seed": 99},
+            ).status_code
+            == 401
+        )
+        assert client.post(f"/api/v1/tournaments/{t_id}/lobbies").status_code == 401
+
+        # Public GET detail & standings remain open
+        assert client.get(f"/api/v1/tournaments/{t_id}").status_code == 200
+        assert client.get(f"/api/v1/tournaments/{t_id}/standings").status_code == 200
+
+
+def test_redis_unavailable_graceful_in_memory_fallback(test_app, admin_headers, monkeypatch):
+    async def broken_ping():
+        raise RedisConnectionError("Simulated Redis outage")
+
+    monkeypatch.setattr(test_app.state.redis_pubsub.redis, "ping", broken_ping)
+
+    with TestClient(test_app) as client:
+        health = client.get("/health")
+        assert health.status_code == 200
+        assert health.json() == {"status": "ok", "database": "ok", "redis": "fallback"}
+
+        t_resp = client.post(
+            "/api/v1/tournaments",
+            headers=admin_headers,
+            json={"title": "Fallback Cup", "game_title": "bgmi"},
+        )
+        assert t_resp.status_code == 201
+        t_id = t_resp.json()["id"]
+
+        with client.websocket_connect(f"/ws/tournaments/{t_id}") as ws_t:
+            lobby_resp = client.post(
+                f"/api/v1/tournaments/{t_id}/lobbies",
+                headers=admin_headers,
+                json={"name": "Fallback Lobby"},
+            )
+            assert lobby_resp.status_code == 201
+            msg = ws_t.receive_json()
+            assert msg["event_type"] == "standings_update"
+            assert msg["tournament_id"] == t_id
+
+
+def test_public_hub_root_and_demo_seed_endpoint(test_app, admin_headers):
     with TestClient(test_app) as client:
         root_resp = client.get("/")
         assert root_resp.status_code == 200
         assert "text/html" in root_resp.headers["content-type"]
-        assert "Esports Tournament &amp; Live Telemetry Hub" in root_resp.text
+        assert "SideQuest SIG" in root_resp.text
+        assert "https://www.instagram.com/sidequests.sst" in root_resp.text
 
         demo_resp = client.get("/demo")
         assert demo_resp.status_code == 200
         assert "text/html" in demo_resp.headers["content-type"]
 
-        seed_resp = client.post("/api/v1/demo/seed")
+        seed_resp = client.post("/api/v1/demo/seed", headers=admin_headers)
         assert seed_resp.status_code == 201
         seeded = seed_resp.json()
         assert len(seeded) == 5
@@ -88,11 +183,12 @@ async def test_fifa_head_to_head_disables_veto_and_allows_direct_scoring(client)
     assert comp_resp.json()["advanced_slot"] == "team_a_id"
 
 
-def test_bgmi_and_free_fire_battle_royale_scoring_and_ws_broadcast(test_app):
+def test_bgmi_and_free_fire_battle_royale_scoring_and_ws_broadcast(test_app, admin_headers):
     with TestClient(test_app) as client:
         # BGMI tournament
         bgmi_resp = client.post(
             "/api/v1/tournaments",
+            headers=admin_headers,
             json={"title": "BGMI Pro Scrims", "game_title": "bgmi"},
         )
         assert bgmi_resp.status_code == 201
@@ -105,18 +201,23 @@ def test_bgmi_and_free_fire_battle_royale_scoring_and_ws_broadcast(test_app):
         for seed in range(1, 5):
             r = client.post(
                 f"/api/v1/tournaments/{t_id}/teams",
+                headers=admin_headers,
                 json={"name": f"Squad {seed}", "tag": f"SQ{seed}", "seed": seed},
             )
             assert r.status_code == 201
             squads.append(r.json())
 
         # Bracket generation rejected for battle_royale
-        bad_bracket = client.post(f"/api/v1/tournaments/{t_id}/generate-bracket")
+        bad_bracket = client.post(
+            f"/api/v1/tournaments/{t_id}/generate-bracket",
+            headers=admin_headers,
+        )
         assert bad_bracket.status_code == 400
 
         with client.websocket_connect(f"/ws/tournaments/{t_id}") as ws_tournament:
             l1_resp = client.post(
                 f"/api/v1/tournaments/{t_id}/lobbies",
+                headers=admin_headers,
                 json={"name": "Match 1 — Erangel", "map_name": "Erangel"},
             )
             assert l1_resp.status_code == 201
@@ -129,6 +230,7 @@ def test_bgmi_and_free_fire_battle_royale_scoring_and_ws_broadcast(test_app):
             # Squad 2: #2 (6 pts) + 5 kills (5) = 11 pts
             res1 = client.post(
                 f"/api/v1/lobbies/{lobby1['id']}/results",
+                headers=admin_headers,
                 json={
                     "results": [
                         {"team_id": squads[0]["id"], "placement": 1, "kills": 8},
@@ -148,13 +250,18 @@ def test_bgmi_and_free_fire_battle_royale_scoring_and_ws_broadcast(test_app):
 
             # Lobby 2: Squad 2 wins (#1 = 10 + 10 kills = 20, cumulative 31)
             # Squad 1 places #3 (5 + 2 kills = 7, cumulative 25)
-            l2_resp = client.post(f"/api/v1/tournaments/{t_id}/lobbies", json={})
+            l2_resp = client.post(
+                f"/api/v1/tournaments/{t_id}/lobbies",
+                headers=admin_headers,
+                json={},
+            )
             assert l2_resp.status_code == 201
             lobby2 = l2_resp.json()
             ws_tournament.receive_json()  # lobby created event
 
             res2 = client.post(
                 f"/api/v1/lobbies/{lobby2['id']}/results",
+                headers=admin_headers,
                 json={
                     "results": [
                         {"team_id": squads[1]["id"], "placement": 1, "kills": 10},

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Esports Telemetry Hub — Multi-Game Live Portal</title>
+  <title>SideQuest SIG — Scaler School of Technology | Live Esports Hub</title>
   <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen antialiased selection:bg-cyan-500/30">
@@ -12,16 +12,24 @@
     <!-- Top Navigation & Controls -->
     <header class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl space-y-4">
       <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-        <div class="flex items-center justify-between gap-4">
+        <div class="flex items-start sm:items-center justify-between gap-4">
           <div>
-            <div class="flex items-center gap-2.5">
+            <div class="flex flex-wrap items-center gap-2.5">
               <span class="inline-flex h-3 w-3 rounded-full bg-cyan-400 shadow-[0_0_12px_rgba(34,211,238,0.8)]"></span>
-              <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-white">
-                Esports Tournament &amp; Live Telemetry Hub
+              <h1 class="text-lg sm:text-2xl font-extrabold tracking-tight text-white">
+                SideQuest SIG &mdash; Scaler School of Technology
               </h1>
+              <a
+                href="https://www.instagram.com/sidequests.sst"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-gradient-to-r from-fuchsia-500/20 to-amber-500/20 text-fuchsia-300 border border-fuchsia-500/40 hover:border-fuchsia-400 transition"
+              >
+                @sidequests.sst
+              </a>
             </div>
             <p class="text-xs text-slate-400 mt-1">
-              Multi-game real-time portal &middot; Open two tabs side by side to watch live WebSocket sync across brackets &amp; standings.
+              Official Live Tournament Portal &middot; Real-time brackets, map vetoes, and standings powered by WebSockets &amp; Redis.
             </p>
           </div>
 
@@ -37,26 +45,48 @@
             type="button"
             class="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition"
           >
-            Refresh Hub
+            Refresh
           </button>
+
           <button
             id="seed-all-btn"
             type="button"
-            class="px-4 py-2 rounded-lg text-xs sm:text-sm font-bold bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-400 hover:to-emerald-400 text-slate-950 shadow-lg shadow-cyan-500/20 transition"
+            class="hidden px-4 py-2 rounded-lg text-xs sm:text-sm font-bold bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-400 hover:to-emerald-400 text-slate-950 shadow-lg shadow-cyan-500/20 transition"
           >
-            + Seed All 5 Games
+            + Seed Sample Event
+          </button>
+
+          <button
+            id="poc-login-btn"
+            type="button"
+            class="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-slate-800/80 hover:bg-slate-700 text-cyan-300 border border-cyan-500/30 transition"
+          >
+            POC Login
+          </button>
+
+          <button
+            id="poc-lock-btn"
+            type="button"
+            class="hidden px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-rose-950/70 hover:bg-rose-900/80 text-rose-200 border border-rose-700/70 transition"
+          >
+            Lock POC
           </button>
         </div>
       </div>
 
-      <!-- Game Filter Tabs -->
-      <div id="filter-tabs" class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800/80">
-        <button data-game="all" class="filter-tab px-3.5 py-1.5 rounded-lg text-xs font-bold transition bg-cyan-500 text-slate-950">All</button>
-        <button data-game="codm" class="filter-tab px-3.5 py-1.5 rounded-lg text-xs font-bold transition bg-slate-800/90 text-slate-300 hover:bg-slate-700">CODM</button>
-        <button data-game="bgmi" class="filter-tab px-3.5 py-1.5 rounded-lg text-xs font-bold transition bg-slate-800/90 text-slate-300 hover:bg-slate-700">BGMI</button>
-        <button data-game="free_fire" class="filter-tab px-3.5 py-1.5 rounded-lg text-xs font-bold transition bg-slate-800/90 text-slate-300 hover:bg-slate-700">Free Fire</button>
-        <button data-game="fifa" class="filter-tab px-3.5 py-1.5 rounded-lg text-xs font-bold transition bg-slate-800/90 text-slate-300 hover:bg-slate-700">FIFA</button>
-        <button data-game="smash_karts" class="filter-tab px-3.5 py-1.5 rounded-lg text-xs font-bold transition bg-slate-800/90 text-slate-300 hover:bg-slate-700">Smash Karts</button>
+      <!-- Game Filter Pills -->
+      <div id="filter-tabs" class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
+        <div class="flex flex-wrap items-center gap-2">
+          <button data-game="all" class="filter-tab px-3.5 py-1.5 rounded-lg text-xs font-bold transition bg-cyan-500 text-slate-950">All Games</button>
+          <button data-game="codm" class="filter-tab px-3.5 py-1.5 rounded-lg text-xs font-bold transition bg-slate-800/90 text-slate-300 hover:bg-slate-700">CODM</button>
+          <button data-game="bgmi" class="filter-tab px-3.5 py-1.5 rounded-lg text-xs font-bold transition bg-slate-800/90 text-slate-300 hover:bg-slate-700">BGMI</button>
+          <button data-game="free_fire" class="filter-tab px-3.5 py-1.5 rounded-lg text-xs font-bold transition bg-slate-800/90 text-slate-300 hover:bg-slate-700">Free Fire</button>
+          <button data-game="fifa" class="filter-tab px-3.5 py-1.5 rounded-lg text-xs font-bold transition bg-slate-800/90 text-slate-300 hover:bg-slate-700">FIFA / EA FC</button>
+          <button data-game="smash_karts" class="filter-tab px-3.5 py-1.5 rounded-lg text-xs font-bold transition bg-slate-800/90 text-slate-300 hover:bg-slate-700">Smash Karts</button>
+        </div>
+        <span id="poc-mode-badge" class="hidden px-2.5 py-1 rounded-md text-[11px] font-bold uppercase tracking-wider bg-emerald-950 text-emerald-300 border border-emerald-700">
+          POC Referee Mode Active
+        </span>
       </div>
     </header>
 
@@ -67,16 +97,15 @@
     <section aria-label="Tournament Events">
       <div id="event-cards-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
         <div class="col-span-full bg-slate-900/60 border border-dashed border-slate-800 rounded-xl p-6 text-center text-sm text-slate-400">
-          Loading tournaments... Click <span class="text-cyan-400 font-semibold">+ Seed All 5 Games</span> to populate CODM, BGMI, Free Fire, FIFA, and Smash Karts.
+          Loading SideQuest SIG tournaments...
         </div>
       </div>
     </section>
 
-    <!-- Main Workspace: Dynamic Stage + Admin Updater + Live WS Feed -->
+    <!-- Main Workspace: Dynamic Stage + Live WS Feed -->
     <div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
-      <!-- Dynamic Stage & Referee Panel (8 cols) -->
+      <!-- Dynamic Stage & POC Referee Drawer (8 cols) -->
       <div class="xl:col-span-8 space-y-5">
-        <!-- Stage Header -->
         <section class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-xl">
           <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-slate-800">
             <div>
@@ -94,10 +123,9 @@
 
           <!-- HEAD-TO-HEAD STAGE (CODM, FIFA) -->
           <div id="h2h-stage" class="hidden pt-5 space-y-6">
-            <!-- Bracket Rounds -->
             <div>
               <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">
-                Knockout Bracket (click a match to inspect &amp; score)
+                Live Knockout Bracket
               </h3>
               <div id="bracket-grid" class="grid grid-cols-1 md:grid-cols-3 gap-3"></div>
             </div>
@@ -125,23 +153,21 @@
                 </div>
               </div>
 
-              <!-- Map Veto Section (Shown only when veto_enabled = true) -->
               <div id="h2h-veto-section" class="pt-3 border-t border-slate-800 space-y-2">
                 <div class="flex items-center justify-between">
-                  <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Map Veto Sequence</span>
+                  <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Map Veto Tracker</span>
                   <span id="h2h-veto-hint" class="text-xs font-semibold text-cyan-400"></span>
                 </div>
                 <div id="h2h-veto-pills" class="flex flex-wrap gap-2 text-xs"></div>
               </div>
               <div id="h2h-no-veto-banner" class="hidden pt-3 border-t border-slate-800 text-xs text-slate-400">
-                Veto disabled for this title &mdash; direct scoreline updates &amp; winner advancement enabled.
+                Direct 1v1 knockout format &mdash; map veto disabled.
               </div>
             </div>
 
-            <!-- Referee / Admin Updater Panel (H2H) -->
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <!-- Map Veto Controls (CODM) -->
-              <div id="h2h-veto-panel" class="bg-slate-950/70 border border-slate-800 rounded-xl p-4 space-y-3">
+            <!-- POC-Only Referee Updater Drawer (H2H) -->
+            <div id="h2h-admin-drawer" class="hidden grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-800">
+              <div id="h2h-veto-panel" class="bg-slate-950/70 border border-indigo-900/60 rounded-xl p-4 space-y-3">
                 <h4 class="text-xs font-bold uppercase tracking-wider text-indigo-300">Referee: Submit Map Veto</h4>
                 <div class="space-y-2 text-xs">
                   <select id="veto-team-select" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-100"></select>
@@ -158,8 +184,7 @@
                 </div>
               </div>
 
-              <!-- Score & Complete Controls (CODM & FIFA) -->
-              <div id="h2h-score-panel" class="bg-slate-950/70 border border-slate-800 rounded-xl p-4 space-y-3">
+              <div id="h2h-score-panel" class="bg-slate-950/70 border border-cyan-900/60 rounded-xl p-4 space-y-3">
                 <h4 class="text-xs font-bold uppercase tracking-wider text-cyan-300">Referee: Live Score &amp; Winner</h4>
                 <div class="grid grid-cols-2 gap-2 text-xs">
                   <div>
@@ -204,7 +229,6 @@
 
           <!-- BATTLE ROYALE & SOLO FFA STAGE (BGMI, Free Fire, Smash Karts) -->
           <div id="lobby-stage" class="hidden pt-5 space-y-6">
-            <!-- Live Cumulative Standings Table -->
             <div>
               <div class="flex items-center justify-between mb-3">
                 <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">
@@ -231,15 +255,15 @@
               </div>
             </div>
 
-            <!-- Referee / Admin Lobby Result Sheet -->
-            <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-3">
+            <!-- POC-Only Referee Lobby Result Sheet -->
+            <div id="lobby-admin-drawer" class="hidden bg-slate-950/80 border border-emerald-900/60 rounded-xl p-4 space-y-3">
               <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                 <div>
                   <h4 class="text-xs font-bold uppercase tracking-wider text-emerald-300">
                     Referee: Submit Lobby Result Sheet
                   </h4>
                   <p class="text-[11px] text-slate-400">
-                    Auto-calculates placement + kill points from rules_config and pushes live standings via WebSocket.
+                    Computes placement + kill points from rules_config and broadcasts live standings.
                   </p>
                 </div>
                 <div class="flex items-center gap-2">
@@ -292,7 +316,39 @@
     </div>
   </div>
 
+  <!-- POC Login Modal -->
+  <div id="poc-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-white">SideQuest SIG &mdash; POC Referee Login</h3>
+        <button id="poc-modal-close" type="button" class="text-slate-400 hover:text-white text-sm">&times;</button>
+      </div>
+      <p class="text-xs text-slate-400">
+        Enter the club Admin Key (<code class="text-cyan-300">X-Admin-Key</code>) to unlock live score updaters, map veto controls, and tournament seeding.
+      </p>
+      <form id="poc-login-form" class="space-y-3">
+        <input
+          id="poc-key-input"
+          type="password"
+          required
+          placeholder="Enter club Admin Key..."
+          class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+        />
+        <p id="poc-modal-error" class="hidden text-xs text-rose-400 font-medium"></p>
+        <div class="flex justify-end gap-2">
+          <button id="poc-cancel-btn" type="button" class="px-3.5 py-2 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300">
+            Cancel
+          </button>
+          <button type="submit" class="px-4 py-2 rounded-lg text-xs font-bold bg-cyan-500 hover:bg-cyan-400 text-slate-950">
+            Unlock POC Mode
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script>
+    const ADMIN_STORAGE_KEY = "sidequest_admin_key";
     const GAME_META = {
       codm: { badge: "CODM", format: "5v5 BO3", color: "bg-amber-950 text-amber-300 border-amber-700/70" },
       bgmi: { badge: "BGMI", format: "BR Squads", color: "bg-orange-950 text-orange-300 border-orange-700/70" },
@@ -314,6 +370,8 @@
       ws: null,
       wsTournamentId: null,
       eventCount: 0,
+      adminKey: sessionStorage.getItem(ADMIN_STORAGE_KEY) || "",
+      pocUnlocked: false,
     };
 
     const el = {
@@ -343,6 +401,7 @@
       h2hNoVetoBanner: document.getElementById("h2h-no-veto-banner"),
       h2hVetoHint: document.getElementById("h2h-veto-hint"),
       h2hVetoPills: document.getElementById("h2h-veto-pills"),
+      h2hAdminDrawer: document.getElementById("h2h-admin-drawer"),
       h2hVetoPanel: document.getElementById("h2h-veto-panel"),
       vetoTeamSelect: document.getElementById("veto-team-select"),
       vetoActionSelect: document.getElementById("veto-action-select"),
@@ -360,6 +419,7 @@
       lobbyPills: document.getElementById("lobby-pills"),
       standingsWinCol: document.getElementById("standings-win-col"),
       standingsTbody: document.getElementById("standings-tbody"),
+      lobbyAdminDrawer: document.getElementById("lobby-admin-drawer"),
       lobbySelect: document.getElementById("lobby-select"),
       createLobbyBtn: document.getElementById("create-lobby-btn"),
       lobbySheetRows: document.getElementById("lobby-sheet-rows"),
@@ -370,7 +430,55 @@
       clearFeedBtn: document.getElementById("clear-feed-btn"),
       refreshBtn: document.getElementById("refresh-btn"),
       seedAllBtn: document.getElementById("seed-all-btn"),
+      pocLoginBtn: document.getElementById("poc-login-btn"),
+      pocLockBtn: document.getElementById("poc-lock-btn"),
+      pocModeBadge: document.getElementById("poc-mode-badge"),
+      pocModal: document.getElementById("poc-modal"),
+      pocModalClose: document.getElementById("poc-modal-close"),
+      pocCancelBtn: document.getElementById("poc-cancel-btn"),
+      pocLoginForm: document.getElementById("poc-login-form"),
+      pocKeyInput: document.getElementById("poc-key-input"),
+      pocModalError: document.getElementById("poc-modal-error"),
     };
+
+    function applyPocUiState() {
+      const unlocked = state.pocUnlocked;
+      el.pocLoginBtn.classList.toggle("hidden", unlocked);
+      el.pocLockBtn.classList.toggle("hidden", !unlocked);
+      el.seedAllBtn.classList.toggle("hidden", !unlocked);
+      el.pocModeBadge.classList.toggle("hidden", !unlocked);
+      el.h2hAdminDrawer.classList.toggle("hidden", !unlocked);
+      el.lobbyAdminDrawer.classList.toggle("hidden", !unlocked);
+    }
+
+    function lockPocMode(notify = false) {
+      sessionStorage.removeItem(ADMIN_STORAGE_KEY);
+      state.adminKey = "";
+      state.pocUnlocked = false;
+      applyPocUiState();
+      if (notify) showToast("POC Referee Mode locked.");
+    }
+
+    async function verifyAdminKey(candidateKey) {
+      const resp = await fetch("/api/v1/admin/verify", {
+        method: "POST",
+        headers: { "X-Admin-Key": candidateKey },
+      });
+      return resp.ok;
+    }
+
+    async function adminFetch(url, options = {}) {
+      const headers = {
+        ...(options.headers || {}),
+        "X-Admin-Key": state.adminKey,
+      };
+      const resp = await fetch(url, { ...options, headers });
+      if (resp.status === 401) {
+        lockPocMode(false);
+        showToast("Admin session unauthorized or expired. Please unlock POC Login again.", true);
+      }
+      return resp;
+    }
 
     function showToast(msg, isError = false) {
       el.toast.textContent = msg;
@@ -465,7 +573,7 @@
       if (filtered.length === 0) {
         el.eventCardsGrid.innerHTML = `
           <div class="col-span-full bg-slate-900/60 border border-dashed border-slate-800 rounded-xl p-6 text-center text-sm text-slate-400">
-            No tournaments found for this filter. Click <span class="text-cyan-400 font-semibold">+ Seed All 5 Games</span> to populate demo events.
+            No live tournaments posted yet. Stay tuned or use <span class="text-cyan-300 font-semibold">POC Login</span> to publish events.
           </div>`;
         return;
       }
@@ -769,22 +877,41 @@
       await selectTournament(targetId, true);
     }
 
-    async function seedAllFiveGames() {
-      el.seedAllBtn.disabled = true;
-      try {
-        const resp = await fetch("/api/v1/demo/seed", { method: "POST" });
-        if (!resp.ok) throw new Error("Failed to seed 5-game demo");
-        const created = await resp.json();
-        showToast(`Seeded ${created.length} tournaments: CODM, BGMI, Free Fire, FIFA, and Smash Karts!`);
-        await loadHub();
-      } catch (err) {
-        showToast(err.message || "Seed failed", true);
-      } finally {
-        el.seedAllBtn.disabled = false;
-      }
+    // POC Modal & Auth Events
+    function openPocModal() {
+      el.pocModalError.classList.add("hidden");
+      el.pocKeyInput.value = "";
+      el.pocModal.classList.remove("hidden");
+      el.pocKeyInput.focus();
+    }
+    function closePocModal() {
+      el.pocModal.classList.add("hidden");
     }
 
-    // Event bindings
+    el.pocLoginBtn.addEventListener("click", openPocModal);
+    el.pocModalClose.addEventListener("click", closePocModal);
+    el.pocCancelBtn.addEventListener("click", closePocModal);
+    el.pocLockBtn.addEventListener("click", () => lockPocMode(true));
+
+    el.pocLoginForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const key = el.pocKeyInput.value.trim();
+      if (!key) return;
+      const ok = await verifyAdminKey(key);
+      if (!ok) {
+        el.pocModalError.textContent = "Invalid Admin Key. Access denied (401).";
+        el.pocModalError.classList.remove("hidden");
+        return;
+      }
+      sessionStorage.setItem(ADMIN_STORAGE_KEY, key);
+      state.adminKey = key;
+      state.pocUnlocked = true;
+      applyPocUiState();
+      closePocModal();
+      showToast("POC Referee Mode unlocked.");
+    });
+
+    // Game filter pills
     document.querySelectorAll(".filter-tab").forEach((tab) => {
       tab.addEventListener("click", () => {
         state.filterGame = tab.dataset.game;
@@ -798,11 +925,23 @@
     });
 
     el.refreshBtn.addEventListener("click", loadHub);
-    el.seedAllBtn.addEventListener("click", seedAllFiveGames);
+
+    el.seedAllBtn.addEventListener("click", async () => {
+      el.seedAllBtn.disabled = true;
+      try {
+        const resp = await adminFetch("/api/v1/demo/seed", { method: "POST" });
+        if (!resp.ok) return;
+        const created = await resp.json();
+        showToast(`Seeded ${created.length} SideQuest SIG sample events!`);
+        await loadHub();
+      } finally {
+        el.seedAllBtn.disabled = false;
+      }
+    });
 
     el.submitVetoBtn.addEventListener("click", async () => {
       if (!state.selectedMatchId) return;
-      const resp = await fetch(`/api/v1/matches/${state.selectedMatchId}/veto`, {
+      const resp = await adminFetch(`/api/v1/matches/${state.selectedMatchId}/veto`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -811,15 +950,18 @@
           map_name: el.vetoMapSelect.value,
         }),
       });
+      if (!resp.ok) {
+        const data = await resp.json().catch(() => ({}));
+        return showToast(`Veto rejected (${resp.status}): ${data.detail || "Error"}`, true);
+      }
       const data = await resp.json();
-      if (!resp.ok) return showToast(`Veto rejected (${resp.status}): ${data.detail}`, true);
       showToast(`Veto recorded: ${data.recorded_steps.map((s) => `${s.action} ${s.map_name}`).join(" -> ")}`);
       await selectTournament(state.activeTournament.id, false);
     });
 
     el.submitH2hEventBtn.addEventListener("click", async () => {
       if (!state.selectedMatchId) return;
-      const resp = await fetch(`/api/v1/matches/${state.selectedMatchId}/events`, {
+      const resp = await adminFetch(`/api/v1/matches/${state.selectedMatchId}/events`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -834,8 +976,10 @@
           series_score_b: Number(el.h2hInputSeriesB.value) || 0,
         }),
       });
-      const data = await resp.json();
-      if (!resp.ok) return showToast(`Score event failed (${resp.status}): ${data.detail}`, true);
+      if (!resp.ok) {
+        const data = await resp.json().catch(() => ({}));
+        return showToast(`Score event failed (${resp.status}): ${data.detail || "Error"}`, true);
+      }
       showToast("Score update published!");
       await selectTournament(state.activeTournament.id, false);
     });
@@ -844,7 +988,7 @@
       const m = (state.activeTournament?.matches || []).find((x) => x.id === state.selectedMatchId);
       if (!m) return;
       const winnerId = isTeamA ? m.team_a_id : m.team_b_id;
-      const resp = await fetch(`/api/v1/matches/${m.id}/complete`, {
+      const resp = await adminFetch(`/api/v1/matches/${m.id}/complete`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -853,8 +997,11 @@
           score_b: Number(el.h2hInputSeriesB.value) || 0,
         }),
       });
+      if (!resp.ok) {
+        const data = await resp.json().catch(() => ({}));
+        return showToast(`Complete failed (${resp.status}): ${data.detail || "Error"}`, true);
+      }
       const data = await resp.json();
-      if (!resp.ok) return showToast(`Complete failed (${resp.status}): ${data.detail}`, true);
       showToast(data.advanced_to_match_id ? "Match completed & winner advanced!" : "Finals completed!");
       await selectTournament(state.activeTournament.id, false);
     }
@@ -864,13 +1011,16 @@
 
     el.createLobbyBtn.addEventListener("click", async () => {
       if (!state.activeTournament) return;
-      const resp = await fetch(`/api/v1/tournaments/${state.activeTournament.id}/lobbies`, {
+      const resp = await adminFetch(`/api/v1/tournaments/${state.activeTournament.id}/lobbies`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({}),
       });
+      if (!resp.ok) {
+        const data = await resp.json().catch(() => ({}));
+        return showToast(`Create lobby failed: ${data.detail || "Error"}`, true);
+      }
       const data = await resp.json();
-      if (!resp.ok) return showToast(`Create lobby failed: ${data.detail}`, true);
       state.selectedLobbyId = data.id;
       showToast(`Created ${data.name}`);
       await selectTournament(state.activeTournament.id, false);
@@ -892,13 +1042,16 @@
         kills: killsByTeam.get(i.dataset.teamId) || 0,
       }));
 
-      const resp = await fetch(`/api/v1/lobbies/${lobbyId}/results`, {
+      const resp = await adminFetch(`/api/v1/lobbies/${lobbyId}/results`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ results }),
       });
+      if (!resp.ok) {
+        const data = await resp.json().catch(() => ({}));
+        return showToast(`Results failed (${resp.status}): ${data.detail || "Error"}`, true);
+      }
       const data = await resp.json();
-      if (!resp.ok) return showToast(`Results failed (${resp.status}): ${data.detail}`, true);
       showToast(`Scored ${data.lobby.name} & updated live standings!`);
       state.selectedLobbyId = null;
       await selectTournament(state.activeTournament.id, false);
@@ -910,7 +1063,17 @@
       el.telemetryFeed.innerHTML = '<div id="empty-feed-hint" class="text-slate-500 text-center py-16">Waiting for live WebSocket events...</div>';
     });
 
-    loadHub();
+    (async function boot() {
+      if (state.adminKey) {
+        state.pocUnlocked = await verifyAdminKey(state.adminKey);
+        if (!state.pocUnlocked) {
+          sessionStorage.removeItem(ADMIN_STORAGE_KEY);
+          state.adminKey = "";
+        }
+      }
+      applyPocUiState();
+      await loadHub();
+    })();
   </script>
 </body>
 </html>

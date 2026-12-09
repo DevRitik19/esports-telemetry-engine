@@ -5,19 +5,31 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.api.deps import get_db
+from app.api.deps import get_db, require_admin_key
 from app.models.tournament import Tournament
 from app.schemas.tournament import TournamentRead
 from app.services.demo_seeder import seed_all_five_games
 
-router = APIRouter(prefix="/demo", tags=["Demo"])
+router = APIRouter(tags=["Demo & Admin"])
 
 
 @router.post(
-    "/seed",
+    "/admin/verify",
+    status_code=status.HTTP_200_OK,
+    summary="Verify club POC X-Admin-Key credentials",
+    dependencies=[Depends(require_admin_key)],
+)
+async def verify_admin_key() -> dict[str, bool]:
+    """Return 200 OK when the supplied X-Admin-Key is valid."""
+    return {"authenticated": True}
+
+
+@router.post(
+    "/demo/seed",
     response_model=list[TournamentRead],
     status_code=status.HTTP_201_CREATED,
     summary="Seed sample tournaments for all 5 supported games",
+    dependencies=[Depends(require_admin_key)],
 )
 async def seed_demo_hub(
     session: Annotated[AsyncSession, Depends(get_db)],

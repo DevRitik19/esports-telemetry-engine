@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import (
 from sqlalchemy.pool import StaticPool
 
 from app.api.deps import get_db
+from app.core.config import get_settings
 from app.core.redis import RedisPubSubManager
 from app.core.ws_manager import ConnectionManager
 from app.db.base import Base
@@ -78,13 +79,20 @@ async def test_app(db_session_factory, fake_redis_server):
 
 
 @pytest.fixture
-async def client(test_app) -> AsyncGenerator[AsyncClient, None]:
+def admin_headers() -> dict[str, str]:
+    """Default POC admin headers for authenticated write endpoints."""
+    return {"X-Admin-Key": get_settings().ADMIN_API_KEY}
+
+
+@pytest.fixture
+async def client(test_app, admin_headers) -> AsyncGenerator[AsyncClient, None]:
     """HTTPX AsyncClient against the configured test FastAPI application."""
     await test_app.state.redis_pubsub.start_listener()
     try:
         async with AsyncClient(
             transport=ASGITransport(app=test_app),
             base_url="http://test",
+            headers=admin_headers,
         ) as ac:
             yield ac
     finally:

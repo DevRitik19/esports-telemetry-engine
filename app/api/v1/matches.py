@@ -5,7 +5,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_app_settings, get_db, get_redis_pubsub
+from app.api.deps import get_app_settings, get_db, get_redis_pubsub, require_admin_key
 from app.core.config import Settings
 from app.core.redis import RedisPubSubManager
 from app.models.match import Match, MatchEvent
@@ -27,7 +27,11 @@ from app.services.bracket_engine import complete_match
 from app.services.discord_notifier import send_match_completed_notification
 from app.services.veto_engine import submit_veto_action
 
-router = APIRouter(prefix="/matches", tags=["Matches"])
+router = APIRouter(
+    prefix="/matches",
+    tags=["Matches"],
+    dependencies=[Depends(require_admin_key)],
+)
 
 
 @router.post(

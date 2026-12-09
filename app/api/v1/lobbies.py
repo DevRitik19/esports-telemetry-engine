@@ -5,7 +5,7 @@ from fastapi import APIRouter, Body, Depends, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_db, get_redis_pubsub
+from app.api.deps import get_db, get_redis_pubsub, require_admin_key
 from app.core.redis import RedisPubSubManager
 from app.models.tournament import Team
 from app.schemas.events import TelemetryEvent
@@ -17,7 +17,10 @@ from app.schemas.tournament import (
 )
 from app.services.lobby_engine import build_lobby_read, create_lobby, record_lobby_results
 
-router = APIRouter(tags=["Lobbies & Standings"])
+router = APIRouter(
+    tags=["Lobbies & Standings"],
+    dependencies=[Depends(require_admin_key)],
+)
 
 
 @router.post(

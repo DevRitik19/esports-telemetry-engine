@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.api.deps import get_app_settings, get_db, get_redis_pubsub
+from app.api.deps import get_app_settings, get_db, get_redis_pubsub, require_admin_key
 from app.core.config import Settings
 from app.core.redis import RedisPubSubManager
 from app.models.lobby import Lobby
@@ -80,6 +80,7 @@ async def list_tournaments(
     response_model=TournamentRead,
     status_code=status.HTTP_201_CREATED,
     summary="Create a new multi-game tournament and scoring configuration",
+    dependencies=[Depends(require_admin_key)],
 )
 async def create_tournament(
     payload: TournamentCreate,
@@ -181,6 +182,7 @@ async def list_tournament_standings(
     response_model=TeamRead,
     status_code=status.HTTP_201_CREATED,
     summary="Register a seeded team, squad, or solo player in a tournament",
+    dependencies=[Depends(require_admin_key)],
 )
 async def register_team(
     tournament_id: UUID,
@@ -242,6 +244,7 @@ async def register_team(
     response_model=GenerateBracketResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Generate a seeded single-elimination bracket",
+    dependencies=[Depends(require_admin_key)],
 )
 async def generate_bracket(
     tournament_id: UUID,
