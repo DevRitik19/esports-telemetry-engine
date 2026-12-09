@@ -1,375 +1,591 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SideQuest SIG — Scaler School of Technology | Live Esports Portal</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <title>SideQuest SIG — Scaler School of Technology Esports Hub</title>
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a3e635' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2L4 5.5v6.2c0 5 3.4 9.6 8 10.8 4.6-1.2 8-5.8 8-10.8V5.5L12 2z'/%3E%3Cpath d='M9.5 11.5L11.5 13.5L15 9.5'/%3E%3C/svg%3E"
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/static/css/portal.css" />
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen antialiased selection:bg-cyan-500/30">
-  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-5">
-
-    <!-- Top Navigation & Brand Header -->
-    <header class="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-4 sm:p-5 shadow-2xl space-y-4">
-      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-        <div class="flex items-start sm:items-center justify-between gap-4">
-          <div>
-            <div class="flex flex-wrap items-center gap-2.5">
-              <span class="inline-flex h-3 w-3 rounded-full bg-cyan-400 shadow-[0_0_12px_rgba(34,211,238,0.85)]"></span>
-              <h1 class="text-lg sm:text-2xl font-extrabold tracking-tight text-white">
-                SideQuest SIG &mdash; Scaler School of Technology
-              </h1>
-              <a
-                href="https://www.instagram.com/sidequests.sst"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-gradient-to-r from-fuchsia-500/20 to-amber-500/20 text-fuchsia-300 border border-fuchsia-500/40 hover:border-fuchsia-400 transition"
-              >
-                @sidequests.sst
-              </a>
-            </div>
-            <p class="text-xs text-slate-400 mt-1">
-              Official Live Esports Broadcast Portal &middot; Real-time brackets, map vetoes, and lobby standings.
-            </p>
-          </div>
-
-          <div id="ws-status-badge" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold bg-rose-950/70 text-rose-300 border border-rose-800/70 shrink-0">
-            <span id="ws-status-dot" class="h-2 w-2 rounded-full bg-rose-400"></span>
-            <span id="ws-status-text">Disconnected</span>
-          </div>
-        </div>
-
-        <div class="flex flex-wrap items-center gap-2">
-          <button
-            id="refresh-btn"
-            type="button"
-            class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition"
-          >
-            Refresh
-          </button>
-
-          <button
-            id="create-tournament-btn"
-            type="button"
-            class="hidden px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-500/20 transition"
-          >
-            + Create Tournament
-          </button>
-
-          <button
-            id="seed-all-btn"
-            type="button"
-            class="hidden px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-400 hover:to-emerald-400 text-slate-950 shadow-lg shadow-cyan-500/20 transition"
-          >
-            + Seed Sample Event
-          </button>
-
-          <button
-            id="poc-login-btn"
-            type="button"
-            class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-800/80 hover:bg-slate-700 text-cyan-300 border border-cyan-500/30 transition"
-          >
-            POC Login
-          </button>
-
-          <button
-            id="poc-lock-btn"
-            type="button"
-            class="hidden px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-rose-950/70 hover:bg-rose-900/80 text-rose-200 border border-rose-700/70 transition"
-          >
-            Lock POC
-          </button>
-        </div>
-      </div>
-
-      <!-- Game Filter Pills -->
-      <div id="filter-tabs" class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-800/80">
-        <div class="flex flex-wrap items-center gap-2">
-          <button data-game="all" class="filter-tab px-3.5 py-1.5 rounded-lg text-xs font-bold transition bg-cyan-500 text-slate-950">All Games</button>
-          <button data-game="codm" class="filter-tab px-3.5 py-1.5 rounded-lg text-xs font-bold transition bg-slate-800/90 text-slate-300 hover:bg-slate-700">CODM</button>
-          <button data-game="bgmi" class="filter-tab px-3.5 py-1.5 rounded-lg text-xs font-bold transition bg-slate-800/90 text-slate-300 hover:bg-slate-700">BGMI</button>
-          <button data-game="free_fire" class="filter-tab px-3.5 py-1.5 rounded-lg text-xs font-bold transition bg-slate-800/90 text-slate-300 hover:bg-slate-700">Free Fire</button>
-          <button data-game="fifa" class="filter-tab px-3.5 py-1.5 rounded-lg text-xs font-bold transition bg-slate-800/90 text-slate-300 hover:bg-slate-700">FIFA / EA FC</button>
-          <button data-game="smash_karts" class="filter-tab px-3.5 py-1.5 rounded-lg text-xs font-bold transition bg-slate-800/90 text-slate-300 hover:bg-slate-700">Smash Karts</button>
-        </div>
-        <span id="poc-mode-badge" class="hidden px-2.5 py-1 rounded-md text-[11px] font-bold uppercase tracking-wider bg-emerald-950 text-emerald-300 border border-emerald-700">
-          POC Referee Mode Active
+<body>
+  <!-- 1. NAVIGATION BAR -->
+  <header class="site-header" id="site-header">
+    <div class="portal-container header-inner">
+      <a href="#home" class="brand-lockup">
+        <span class="brand-shield" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2L4 5.5v6.2c0 5 3.4 9.6 8 10.8 4.6-1.2 8-5.8 8-10.8V5.5L12 2z" />
+            <path d="M9.5 11.5L11.5 13.5L15 9.5" />
+          </svg>
         </span>
+        <div>
+          <div class="brand-title">SideQuest SIG</div>
+          <div class="brand-subtitle">Scaler School of Technology</div>
+        </div>
+      </a>
+
+      <nav class="primary-nav" aria-label="Primary Navigation">
+        <a href="#home" class="nav-link">Home</a>
+        <a href="#tournaments" class="nav-link">Tournaments</a>
+        <a href="#standings" class="nav-link">Standings</a>
+        <a href="#broadcast" class="nav-link">Broadcast</a>
+        <a href="#fixtures" class="nav-link">Schedule</a>
+        <a href="#highlights" class="nav-link">Club Feed</a>
+        <a href="#poc-studio" class="nav-link nav-link-poc hidden" id="nav-poc-link">POC Studio</a>
+      </nav>
+
+      <div class="header-actions">
+        <a
+          href="https://www.instagram.com/sidequests.sst"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="ig-pill"
+          title="SideQuest SIG on Instagram"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
+            <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+            <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
+          </svg>
+          <span>@sidequests.sst</span>
+        </a>
+
+        <div class="ws-badge is-offline" id="ws-status-badge" title="Real-time WebSocket stream status">
+          <span class="ws-dot"></span>
+          <span id="ws-status-text">OFFLINE</span>
+        </div>
+
+        <button type="button" class="btn btn-lime btn-sm hide-xs hidden" id="nav-create-btn">+ Create</button>
+        <button type="button" class="btn btn-secondary btn-sm hide-xs hidden" id="nav-seed-btn">Seed Events</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="poc-login-btn">POC Login</button>
+        <button type="button" class="btn btn-ghost btn-sm hidden" id="poc-lock-btn">Lock POC</button>
+
+        <button type="button" class="mobile-menu-btn" id="mobile-menu-btn" aria-label="Toggle Menu">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="3" y1="6" x2="21" y2="6" />
+            <line x1="3" y1="12" x2="21" y2="12" />
+            <line x1="3" y1="18" x2="21" y2="18" />
+          </svg>
+        </button>
       </div>
-    </header>
-
-    <!-- Toast Notification -->
-    <div id="toast" class="hidden rounded-xl px-4 py-2.5 text-sm font-medium border"></div>
-
-    <!-- Tournament Event Cards -->
-    <section aria-label="Tournament Events">
-      <div id="event-cards-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5"></div>
-    </section>
-
-    <!-- Single-Line Live Match Ticker Banner -->
-    <div id="live-ticker-bar" class="bg-gradient-to-r from-slate-900 via-slate-900/95 to-cyan-950/30 border border-slate-800 rounded-xl px-4 py-2.5 flex items-center justify-between gap-3 shadow-lg">
-      <div class="flex items-center gap-2.5 min-w-0">
-        <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 text-[10px] font-extrabold uppercase tracking-wider shrink-0">
-          <span class="h-1.5 w-1.5 rounded-full bg-cyan-400 animate-pulse"></span>
-          Ticker
-        </span>
-        <p id="live-ticker-text" class="text-xs sm:text-sm font-medium text-slate-200 truncate">
-          LIVE TELEMETRY READY &bull; Select a tournament to follow live broadcasts.
-        </p>
-      </div>
-      <span id="live-ticker-time" class="text-[11px] font-mono text-slate-500 shrink-0"></span>
     </div>
 
-    <!-- Full-Width Tournament Stage -->
-    <main class="w-full">
-      <section class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-2xl">
-        <!-- Empty State (no tournament selected) -->
-        <div id="stage-empty-state" class="py-16 text-center space-y-3">
-          <svg class="mx-auto h-12 w-12 text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 18.75h-9m9 0a3 3 0 0 1 3 3h-15a3 3 0 0 1 3-3m9 0v-3.375c0-.621-.503-1.125-1.125-1.125h-.871M7.5 18.75v-3.375c0-.621.504-1.125 1.125-1.125h.872m5.007 0H9.497m5.007 0a7.454 7.454 0 0 1-.982-3.172M9.497 14.25a7.454 7.454 0 0 0 .981-3.172M5.25 4.236c-.982.143-1.954.317-2.916.52A6.003 6.003 0 0 0 7.73 9.728M5.25 4.236V4.5c0 2.108.966 3.99 2.48 5.228M5.25 4.236V2.721C7.456 2.41 9.71 2.25 12 2.25c2.291 0 4.545.16 6.75.47v1.516M7.73 9.728a6.726 6.726 0 0 0 2.748 1.35m8.272-6.842V4.5c0 2.108-.966 3.99-2.48 5.228m2.48-5.492a46.32 46.32 0 0 1 2.916.52 6.003 6.003 0 0 1-5.395 4.972m0 0a6.726 6.726 0 0 1-2.749 1.35m0 0a6.772 6.772 0 0 1-3.044 0" />
-          </svg>
-          <h2 class="text-lg font-bold text-slate-200">No Active Tournament Selected</h2>
-          <p class="text-xs sm:text-sm text-slate-400 max-w-md mx-auto">
-            Select a tournament card above to view live brackets and standings, or unlock POC mode to launch a new event.
-          </p>
-        </div>
-
-        <!-- Stage Header (shown when a tournament is selected) -->
-        <div id="stage-header" class="hidden flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-slate-800">
-          <div>
-            <div class="flex flex-wrap items-center gap-2">
-              <span id="stage-game-badge" class="px-2.5 py-0.5 rounded-md text-[11px] font-extrabold uppercase bg-slate-800 text-cyan-300 border border-slate-700">—</span>
-              <span id="stage-format-badge" class="px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-slate-800 text-slate-300">—</span>
-              <span id="stage-live-badge" class="hidden inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-extrabold uppercase bg-emerald-950 text-emerald-300 border border-emerald-700">
-                <span class="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                LIVE
-              </span>
-            </div>
-            <h2 id="stage-title" class="text-xl sm:text-2xl font-extrabold text-white mt-1.5"></h2>
-          </div>
-          <div id="stage-rules-hint" class="text-xs text-slate-300 font-mono bg-slate-950/70 border border-slate-800 rounded-lg px-3 py-1.5 self-start sm:self-auto"></div>
-        </div>
-
-        <!-- HEAD-TO-HEAD STAGE (CODM, FIFA) -->
-        <div id="h2h-stage" class="hidden pt-5 space-y-6">
-          <div>
-            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">
-              Knockout Bracket
-            </h3>
-            <div id="bracket-grid" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
-          </div>
-
-          <!-- Selected Match Broadcast Card -->
-          <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-5 space-y-4">
-            <div class="flex items-center justify-between text-xs text-slate-400">
-              <span id="h2h-match-label" class="font-semibold uppercase tracking-wider">Match —</span>
-              <span id="h2h-match-status" class="px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-200 font-bold">—</span>
-            </div>
-
-            <div class="grid grid-cols-3 items-center gap-4 text-center">
-              <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
-                <div id="h2h-team-a-tag" class="text-xs font-mono text-cyan-400">—</div>
-                <div id="h2h-team-a-name" class="text-base sm:text-lg font-bold text-white truncate mt-0.5">Team A</div>
-              </div>
-              <div class="flex items-center justify-center gap-3 sm:gap-5">
-                <span id="h2h-score-a" class="text-4xl sm:text-5xl font-black tabular-nums text-white">0</span>
-                <span class="text-slate-600 text-2xl font-bold">:</span>
-                <span id="h2h-score-b" class="text-4xl sm:text-5xl font-black tabular-nums text-white">0</span>
-              </div>
-              <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
-                <div id="h2h-team-b-tag" class="text-xs font-mono text-amber-400">—</div>
-                <div id="h2h-team-b-name" class="text-base sm:text-lg font-bold text-white truncate mt-0.5">Team B</div>
-              </div>
-            </div>
-
-            <div id="h2h-veto-section" class="pt-4 border-t border-slate-800 space-y-2">
-              <div class="flex items-center justify-between">
-                <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Map Veto Tracker</span>
-                <span id="h2h-veto-hint" class="text-xs font-semibold text-cyan-400"></span>
-              </div>
-              <div id="h2h-veto-pills" class="flex flex-wrap gap-2 text-xs"></div>
-            </div>
-            <div id="h2h-no-veto-banner" class="hidden pt-3 border-t border-slate-800 text-xs text-slate-400">
-              Direct 1v1 knockout format &mdash; map veto disabled.
-            </div>
-          </div>
-
-          <!-- POC-Only Referee Updater Drawer (H2H) -->
-          <div id="h2h-admin-drawer" class="hidden grid grid-cols-1 md:grid-cols-2 gap-4 pt-3 border-t border-slate-800">
-            <div id="h2h-veto-panel" class="bg-slate-950/70 border border-indigo-900/60 rounded-xl p-4 space-y-3">
-              <h4 class="text-xs font-bold uppercase tracking-wider text-indigo-300">Referee: Submit Map Veto</h4>
-              <div class="space-y-2.5 text-xs">
-                <select id="veto-team-select" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-100"></select>
-                <div class="grid grid-cols-2 gap-2">
-                  <select id="veto-action-select" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-100">
-                    <option value="ban">ban</option>
-                    <option value="pick">pick</option>
-                  </select>
-                  <select id="veto-map-select" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-100"></select>
-                </div>
-                <button id="submit-veto-btn" type="button" class="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold transition">
-                  Submit Veto Step
-                </button>
-              </div>
-            </div>
-
-            <div id="h2h-score-panel" class="bg-slate-950/70 border border-cyan-900/60 rounded-xl p-4 space-y-3">
-              <h4 class="text-xs font-bold uppercase tracking-wider text-cyan-300">Referee: Live Score &amp; Winner</h4>
-              <div class="grid grid-cols-2 gap-2 text-xs">
-                <div>
-                  <label class="block text-slate-400 mb-1" for="h2h-input-mode">Mode / Half</label>
-                  <input id="h2h-input-mode" type="text" value="Hardpoint" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100" />
-                </div>
-                <div>
-                  <label class="block text-slate-400 mb-1" for="h2h-input-game">Game #</label>
-                  <input id="h2h-input-game" type="number" min="1" value="1" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100" />
-                </div>
-                <div>
-                  <label class="block text-slate-400 mb-1" for="h2h-input-map-a">Map / Match A</label>
-                  <input id="h2h-input-map-a" type="number" min="0" value="185" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100" />
-                </div>
-                <div>
-                  <label class="block text-slate-400 mb-1" for="h2h-input-map-b">Map / Match B</label>
-                  <input id="h2h-input-map-b" type="number" min="0" value="142" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100" />
-                </div>
-                <div>
-                  <label class="block text-slate-400 mb-1" for="h2h-input-series-a">Series / Score A</label>
-                  <input id="h2h-input-series-a" type="number" min="0" value="1" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100" />
-                </div>
-                <div>
-                  <label class="block text-slate-400 mb-1" for="h2h-input-series-b">Series / Score B</label>
-                  <input id="h2h-input-series-b" type="number" min="0" value="0" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100" />
-                </div>
-              </div>
-              <button id="submit-h2h-event-btn" type="button" class="w-full py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold text-xs transition">
-                Send Live Score Update
-              </button>
-              <div class="grid grid-cols-2 gap-2 pt-1">
-                <button id="h2h-win-a-btn" type="button" class="py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold text-xs transition disabled:opacity-40">
-                  Win Team A
-                </button>
-                <button id="h2h-win-b-btn" type="button" class="py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition disabled:opacity-40">
-                  Win Team B
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- BATTLE ROYALE & SOLO FFA STAGE (BGMI, Free Fire, Smash Karts) -->
-        <div id="lobby-stage" class="hidden pt-5 space-y-6">
-          <!-- Match-by-Match Pill Tabs -->
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <div id="lobby-tabs" class="flex flex-wrap items-center gap-2"></div>
-            <div id="lobby-tab-actions" class="flex items-center gap-2"></div>
-          </div>
-
-          <!-- Top 3 Podium Strip (shown on Overall Standings) -->
-          <div id="podium-strip" class="grid grid-cols-1 md:grid-cols-3 gap-3.5"></div>
-
-          <!-- Standings / Per-Match Scoreboard Table -->
-          <div id="lobby-table-wrap" class="overflow-x-auto border border-slate-800 rounded-2xl shadow-lg">
-            <table class="w-full text-left text-xs sm:text-sm">
-              <thead id="standings-thead" class="bg-slate-950 text-slate-400 uppercase text-[11px] tracking-wider border-b border-slate-800"></thead>
-              <tbody id="standings-tbody" class="divide-y divide-slate-800/80 bg-slate-900/40"></tbody>
-            </table>
-          </div>
-
-          <!-- Pending Match Empty State (when clicking an unscored lobby tab) -->
-          <div id="lobby-pending-empty" class="hidden bg-slate-950/60 border border-dashed border-slate-800 rounded-2xl py-12 px-4 text-center space-y-2.5">
-            <svg class="mx-auto h-10 w-10 text-amber-400/70" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
-            </svg>
-            <h4 id="lobby-pending-title" class="text-sm font-bold text-slate-200">Lobby In Progress</h4>
-            <p class="text-xs text-slate-400">Results for this lobby have not been posted yet. Standings will update live once scored.</p>
-          </div>
-
-          <!-- POC-Only Duplicate-Proof Referee Result Sheet -->
-          <div id="lobby-admin-drawer" class="hidden bg-slate-950/80 border border-emerald-900/60 rounded-2xl p-5 space-y-4">
-            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-              <div>
-                <h4 class="text-sm font-bold uppercase tracking-wider text-emerald-300">
-                  Referee Result Sheet
-                </h4>
-                <p class="text-xs text-slate-400 mt-0.5">
-                  Select unique finishing ranks (#1&ndash;#N) and enter kills. Re-submitting an existing lobby safely recalculates totals.
-                </p>
-              </div>
-              <div class="flex flex-wrap items-center gap-2">
-                <select id="lobby-select" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100"></select>
-                <button id="create-lobby-btn" type="button" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold transition">
-                  + New Lobby
-                </button>
-                <button id="auto-fill-ranks-btn" type="button" class="px-3 py-2 rounded-lg bg-indigo-600/90 hover:bg-indigo-500 text-white text-xs font-semibold transition">
-                  Auto-Fill Remaining Ranks
-                </button>
-              </div>
-            </div>
-
-            <!-- Duplicate / Unranked Warning Banner -->
-            <div id="lobby-dup-warning" class="hidden rounded-lg px-3.5 py-2 text-xs font-semibold bg-rose-950/80 text-rose-200 border border-rose-700"></div>
-
-            <div id="lobby-sheet-rows" class="grid grid-cols-1 md:grid-cols-2 gap-2.5 max-h-[340px] overflow-y-auto pr-1"></div>
-
-            <div class="flex items-center justify-end gap-3 pt-2 border-t border-slate-800/80">
-              <button id="submit-lobby-results-btn" type="button" class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs sm:text-sm transition disabled:opacity-40 disabled:cursor-not-allowed">
-                Submit Lobby Results &amp; Broadcast
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
-    </main>
-  </div>
-
-  <!-- POC Login Modal -->
-  <div id="poc-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4">
-      <div class="flex items-center justify-between">
-        <h3 class="text-base font-bold text-white">SideQuest SIG &mdash; POC Referee Login</h3>
-        <button id="poc-modal-close" type="button" class="text-slate-400 hover:text-white text-lg leading-none">&times;</button>
+    <div class="mobile-nav-drawer hidden" id="mobile-nav-drawer">
+      <div class="mobile-nav-links">
+        <a href="#home" class="nav-link">Home</a>
+        <a href="#tournaments" class="nav-link">Tournaments</a>
+        <a href="#standings" class="nav-link">Standings</a>
+        <a href="#broadcast" class="nav-link">Broadcast</a>
+        <a href="#fixtures" class="nav-link">Schedule</a>
+        <a href="#highlights" class="nav-link">Club Feed</a>
+        <a href="#poc-studio" class="nav-link nav-link-poc hidden" id="mobile-poc-link">POC Studio</a>
+        <a href="https://www.instagram.com/sidequests.sst" target="_blank" rel="noopener noreferrer" class="nav-link">@sidequests.sst</a>
       </div>
-      <p class="text-xs text-slate-400">
-        Enter the club Admin Key (<code class="text-cyan-300">X-Admin-Key</code>) to unlock tournament creation, referee score sheets, and map veto controls.
+    </div>
+  </header>
+
+  <main>
+    <!-- 2. CINEMATIC HERO SHOWCASE CAROUSEL -->
+    <section class="hero-section" id="home">
+      <div class="portal-container">
+        <div class="hero-frame">
+          <div class="hero-backdrop-art" id="hero-backdrop-art"></div>
+          <div class="hero-backdrop-mask"></div>
+
+          <div class="hero-copy">
+            <div>
+              <div class="hero-top-meta">
+                <span class="status-pill is-upcoming" id="hero-status-pill">ARENA READY</span>
+                <span class="status-pill is-live hidden" id="hero-poc-pill">POC MODE ACTIVE</span>
+              </div>
+
+              <div class="hero-kicker" id="hero-game-kicker" style="margin-top:0.85rem;">
+                SideQuest SIG • Collegiate Arena
+              </div>
+              <h1 class="hero-title" id="hero-title">SIDEQUEST SIG ESPORTS</h1>
+              <p class="hero-subtitle" id="hero-subtitle">
+                Live brackets, map vetoes, and battle royale standings for Scaler School of Technology.
+              </p>
+
+              <div class="hero-chips" id="hero-chips"></div>
+            </div>
+
+            <div class="hero-timeline-strip" id="hero-timeline"></div>
+
+            <div class="hero-ctas">
+              <a href="#standings" class="btn btn-lime" id="hero-primary-cta">View Standings</a>
+              <a href="#broadcast" class="btn btn-secondary" id="hero-secondary-cta">Match Broadcast</a>
+            </div>
+          </div>
+
+          <div class="hero-visual">
+            <div class="hero-artwork-card" id="hero-artwork"></div>
+          </div>
+        </div>
+
+        <div class="hero-carousel-bar">
+          <div class="carousel-dots" id="hero-dots"></div>
+          <div class="carousel-arrows">
+            <button type="button" class="arrow-btn" id="hero-prev-btn" aria-label="Previous tournament">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <polyline points="15 18 9 12 15 6" />
+              </svg>
+            </button>
+            <button type="button" class="arrow-btn" id="hero-next-btn" aria-label="Next tournament">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <polyline points="9 18 15 12 9 6" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. FEATURED TOURNAMENTS — FIVE GAME POSTER CARDS -->
+    <section class="portal-section" id="tournaments">
+      <div class="portal-container">
+        <div class="section-header">
+          <div>
+            <div class="section-eyebrow">Official Titles</div>
+            <h2 class="section-title">Featured Tournaments</h2>
+            <p class="section-subtitle">Select any competitive division to inspect brackets, lobbies, and live telemetry.</p>
+          </div>
+          <div style="display:flex;gap:0.5rem;">
+            <button type="button" class="btn btn-ghost btn-sm" id="show-all-games-btn">All Titles</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="refresh-btn">Refresh Data</button>
+          </div>
+        </div>
+
+        <div class="poster-grid" id="poster-grid"></div>
+        <div class="switcher-bar hidden" id="tournament-switcher-bar"></div>
+      </div>
+    </section>
+
+    <!-- 4. LIVE TOURNAMENT TICKER -->
+    <section class="ticker-section" id="live-ticker" aria-label="Live Tournament Ticker">
+      <div class="portal-container">
+        <div class="ticker-bar">
+          <div class="ticker-left">
+            <span class="ticker-tag">LIVE TICKER</span>
+            <p class="ticker-text" id="live-ticker-text">Connected to SideQuest SIG tournament engine. Select an active event for live updates.</p>
+          </div>
+          <span class="ticker-time font-mono-num" id="live-ticker-time">LIVE</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. LIVE TOURNAMENT STANDINGS & BRACKET STAGE -->
+    <section class="portal-section" id="standings">
+      <div class="portal-container">
+        <div id="stage-empty-state" class="muted-box">
+          <h3 class="font-display" style="margin:0 0 0.4rem;font-size:1.5rem;text-transform:uppercase;color:var(--text-primary);">No Active Tournaments Yet</h3>
+          <p style="margin:0;font-size:0.9rem;">Tournament brackets and points tables will appear here automatically once a POC launches or seeds an event.</p>
+        </div>
+
+        <div id="stage-content" class="hidden">
+          <div class="section-header">
+            <div>
+              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem;margin-bottom:0.5rem;">
+                <span class="status-pill" id="stage-game-badge">CODM</span>
+                <span class="status-pill" id="stage-format-badge">BRACKET</span>
+                <span class="status-pill is-live" id="stage-status-badge">LIVE</span>
+              </div>
+              <h2 class="section-title" id="stage-title">Tournament Title</h2>
+              <p class="section-subtitle" id="stage-rules-hint">Live standings &amp; bracket progress</p>
+            </div>
+          </div>
+
+          <div class="timeline-grid" id="stage-timeline"></div>
+
+          <!-- CODM / FIFA Head-to-Head Bracket -->
+          <div id="h2h-stage" class="hidden">
+            <div class="bracket-scroll">
+              <div class="bracket-grid" id="bracket-grid"></div>
+            </div>
+            <div id="h2h-awaiting-bracket" class="muted-box hidden">
+              Teams are currently registering. Bracket tree will unlock once 4, 8, or 16 teams are seeded and the bracket is generated.
+            </div>
+          </div>
+
+          <!-- BGMI / Free Fire / Smash Karts Lobby Standings -->
+          <div id="lobby-stage" class="hidden">
+            <div class="tabs-row">
+              <div class="lobby-tabs" id="lobby-tabs"></div>
+              <div id="lobby-tab-actions"></div>
+            </div>
+
+            <div class="podium-grid" id="podium-strip"></div>
+
+            <div class="table-panel" id="lobby-table-wrap">
+              <table class="editorial-table">
+                <thead id="standings-thead"></thead>
+                <tbody id="standings-tbody"></tbody>
+              </table>
+            </div>
+
+            <div id="lobby-pending-empty" class="muted-box hidden">
+              This match lobby has been created and is awaiting official referee scores.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. FEATURED MATCH / BROADCAST SECTION -->
+    <section class="portal-section" id="broadcast">
+      <div class="portal-container">
+        <div class="section-header">
+          <div>
+            <div class="section-eyebrow">Center Stage</div>
+            <h2 class="section-title">Featured Match &amp; Broadcast</h2>
+            <p class="section-subtitle">Real-time match scorecard, map veto sequence, and latest lobby spotlight.</p>
+          </div>
+        </div>
+
+        <div id="broadcast-empty" class="muted-box">
+          Select a tournament with scheduled fixtures or lobbies to view its live broadcast center.
+        </div>
+
+        <div class="broadcast-card hidden" id="broadcast-h2h">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;margin-bottom:1.25rem;">
+            <span style="font-size:0.8rem;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:var(--text-secondary);" id="bc-match-label">Match</span>
+            <span class="status-pill is-live" id="bc-match-status">LIVE</span>
+          </div>
+
+          <div class="scoreboard-banner">
+            <div style="text-align:left;">
+              <div class="font-mono-num" style="font-size:0.75rem;font-weight:700;color:var(--accent-lime);" id="bc-team-a-tag">TBD</div>
+              <div class="font-display" style="font-size:1.55rem;font-weight:800;text-transform:uppercase;" id="bc-team-a-name">Team A</div>
+            </div>
+
+            <div class="scoreboard-score font-mono-num">
+              <span id="bc-score-a">0</span>
+              <span style="color:var(--text-muted);font-size:1.4rem;">:</span>
+              <span id="bc-score-b">0</span>
+            </div>
+
+            <div style="text-align:right;">
+              <div class="font-mono-num" style="font-size:0.75rem;font-weight:700;color:var(--accent-lime);" id="bc-team-b-tag">TBD</div>
+              <div class="font-display" style="font-size:1.55rem;font-weight:800;text-transform:uppercase;" id="bc-team-b-name">Team B</div>
+            </div>
+          </div>
+
+          <div style="margin-top:0.85rem;font-size:0.8rem;color:var(--text-secondary);" id="bc-series-progress"></div>
+
+          <div id="bc-veto-section" style="margin-top:1.35rem;padding-top:1.15rem;border-top:1px solid var(--border-subtle);">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;">
+              <span style="font-size:0.76rem;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:var(--text-secondary);">Map Veto Sequence</span>
+              <span style="font-size:0.75rem;color:var(--text-muted);" id="bc-veto-hint"></span>
+            </div>
+            <div class="veto-pills-row" id="bc-veto-pills"></div>
+          </div>
+
+          <div id="bc-no-veto-banner" class="hidden" style="margin-top:1.25rem;padding:0.8rem 1rem;border-radius:var(--radius-sm);background:var(--bg-canvas);border:1px solid var(--border-subtle);font-size:0.82rem;color:var(--text-secondary);">
+            Direct knockout match — map veto is disabled for this title.
+          </div>
+
+          <div style="margin-top:1.35rem;padding-top:1.15rem;border-top:1px solid var(--border-subtle);">
+            <div style="font-size:0.76rem;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:var(--text-secondary);margin-bottom:0.65rem;">Recent Round Telemetry</div>
+            <div style="display:flex;flex-direction:column;gap:0.45rem;" id="bc-events-list"></div>
+          </div>
+        </div>
+
+        <div class="broadcast-card hidden" id="broadcast-lobby">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;margin-bottom:1.15rem;">
+            <div>
+              <div style="font-size:0.74rem;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:var(--text-muted);">Latest Lobby Spotlight</div>
+              <h3 class="font-display" style="margin:0.2rem 0 0;font-size:1.75rem;text-transform:uppercase;" id="bc-lobby-title">Match 1</h3>
+            </div>
+            <span class="status-pill is-live" id="bc-lobby-status">LIVE</span>
+          </div>
+
+          <div style="padding:1.1rem;border-radius:var(--radius-md);background:var(--bg-canvas);border:1px solid var(--border-subtle);margin-bottom:1rem;" id="bc-lobby-leader"></div>
+
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;">
+            <span style="font-size:0.8rem;color:var(--text-secondary);" id="bc-lobby-rules"></span>
+            <button type="button" class="btn btn-secondary btn-sm" id="bc-lobby-jump-btn">Open Match Breakdown</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. UPCOMING FIXTURES & SCHEDULE -->
+    <section class="portal-section" id="fixtures">
+      <div class="portal-container">
+        <div class="section-header">
+          <div>
+            <div class="section-eyebrow">Match Calendar</div>
+            <h2 class="section-title">Upcoming Fixtures &amp; Schedule</h2>
+            <p class="section-subtitle">Pending elimination matchups and scheduled battle royale lobbies across campus divisions.</p>
+          </div>
+        </div>
+
+        <div class="fixtures-list" id="fixtures-list"></div>
+      </div>
+    </section>
+
+    <!-- 8. LATEST CLUB ANNOUNCEMENTS & HIGHLIGHTS -->
+    <section class="portal-section" id="highlights">
+      <div class="portal-container">
+        <div class="section-header">
+          <div>
+            <div class="section-eyebrow">SideQuest Dispatch</div>
+            <h2 class="section-title">Latest Club Announcements &amp; Highlights</h2>
+            <p class="section-subtitle">Championship milestones, active registration deadlines, and community updates from SideQuest SIG.</p>
+          </div>
+        </div>
+
+        <div class="highlights-grid" id="highlights-grid"></div>
+      </div>
+    </section>
+
+    <!-- SEPARATED POC COMMAND STUDIO (UNLOCKED ONLY VIA ADMIN KEY) -->
+    <section class="portal-section hidden" id="poc-studio">
+      <div class="portal-container">
+        <div class="poc-studio">
+          <div class="poc-studio-header">
+            <div>
+              <div class="section-eyebrow">Restricted Operations</div>
+              <h2 class="section-title" style="font-size:1.9rem;">POC Command Studio</h2>
+              <p class="section-subtitle" style="margin-top:0.2rem;">Protected organizer workspace — spectators cannot view or trigger mutations.</p>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:0.5rem;">
+              <button type="button" class="btn btn-lime btn-sm" id="poc-studio-create-btn">+ Create Tournament</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="poc-studio-seed-btn">Seed Sample Events</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="poc-studio-timeline-btn">Edit Timeline</button>
+              <button type="button" class="btn btn-danger btn-sm" id="poc-studio-delete-btn">Delete Event</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="poc-studio-lock-btn">Lock POC</button>
+            </div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:1.25rem;">
+            <!-- Roster & Bracket Registration -->
+            <div class="poc-panel">
+              <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.9rem;">
+                <h3 class="font-display" style="margin:0;font-size:1.3rem;text-transform:uppercase;">Roster &amp; Team Registration</h3>
+                <span class="status-pill" id="poc-roster-count">0 Registered</span>
+              </div>
+
+              <form id="poc-roster-form" class="grid-4" style="align-items:end;margin-bottom:1rem;">
+                <div>
+                  <label class="form-label" for="poc-team-name">Team / Player Name</label>
+                  <input type="text" id="poc-team-name" class="form-control" placeholder="e.g. SST Apex" required />
+                </div>
+                <div>
+                  <label class="form-label" for="poc-team-tag">Tag (2-5 chars)</label>
+                  <input type="text" id="poc-team-tag" class="form-control" minlength="2" maxlength="5" placeholder="APEX" required />
+                </div>
+                <div>
+                  <label class="form-label" for="poc-team-seed">Seed #</label>
+                  <input type="number" id="poc-team-seed" class="form-control font-mono-num" min="1" max="256" value="1" required />
+                </div>
+                <div>
+                  <button type="submit" class="btn btn-secondary" style="width:100%;">Register Entry</button>
+                </div>
+              </form>
+
+              <div style="display:flex;flex-wrap:wrap;gap:0.45rem;" id="poc-roster-pills"></div>
+
+              <div id="poc-generate-bracket-wrap" class="hidden" style="margin-top:1rem;padding-top:1rem;border-top:1px solid var(--border-subtle);display:flex;flex-wrap:wrap;align-items:center;gap:0.75rem;">
+                <label class="form-label" for="poc-bracket-bo" style="margin:0;">Series Best-Of</label>
+                <select id="poc-bracket-bo" class="form-control" style="width:auto;">
+                  <option value="1">BO1</option>
+                  <option value="3" selected>BO3</option>
+                  <option value="5">BO5</option>
+                </select>
+                <button type="button" class="btn btn-lime btn-sm" id="poc-generate-bracket-btn">Generate Knockout Bracket (Requires 4, 8, or 16 Teams)</button>
+              </div>
+            </div>
+
+            <!-- H2H Referee Controls -->
+            <div class="poc-panel hidden" id="poc-h2h-controls">
+              <h3 class="font-display" style="margin:0 0 1rem;font-size:1.3rem;text-transform:uppercase;">Head-to-Head Match Referee</h3>
+              <div class="grid-2">
+                <div id="poc-veto-panel" style="padding:0.9rem;border-radius:var(--radius-sm);border:1px solid var(--border-subtle);background:var(--bg-canvas);">
+                  <div style="font-size:0.76rem;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:var(--text-secondary);margin-bottom:0.75rem;">Submit Map Veto Step</div>
+                  <div style="display:flex;flex-direction:column;gap:0.65rem;">
+                    <div>
+                      <label class="form-label" for="veto-team-select">Acting Team</label>
+                      <select id="veto-team-select" class="form-control"></select>
+                    </div>
+                    <div class="grid-2">
+                      <div>
+                        <label class="form-label" for="veto-action-select">Action</label>
+                        <select id="veto-action-select" class="form-control">
+                          <option value="ban">Ban</option>
+                          <option value="pick">Pick</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label class="form-label" for="veto-map-select">Map</label>
+                        <select id="veto-map-select" class="form-control"></select>
+                      </div>
+                    </div>
+                    <button type="button" class="btn btn-secondary" id="submit-veto-btn">Lock Map Veto</button>
+                  </div>
+                </div>
+
+                <div style="padding:0.9rem;border-radius:var(--radius-sm);border:1px solid var(--border-subtle);background:var(--bg-canvas);">
+                  <div style="font-size:0.76rem;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:var(--text-secondary);margin-bottom:0.75rem;">Live Score &amp; Match Completion</div>
+                  <div class="grid-2" style="margin-bottom:0.65rem;">
+                    <div>
+                      <label class="form-label" for="h2h-input-mode">Mode / Half</label>
+                      <input type="text" id="h2h-input-mode" class="form-control" value="Hardpoint" />
+                    </div>
+                    <div>
+                      <label class="form-label" for="h2h-input-game">Game #</label>
+                      <input type="number" id="h2h-input-game" class="form-control font-mono-num" min="1" value="1" />
+                    </div>
+                    <div>
+                      <label class="form-label" for="h2h-input-map-a">Map Score A</label>
+                      <input type="number" id="h2h-input-map-a" class="form-control font-mono-num" min="0" value="0" />
+                    </div>
+                    <div>
+                      <label class="form-label" for="h2h-input-map-b">Map Score B</label>
+                      <input type="number" id="h2h-input-map-b" class="form-control font-mono-num" min="0" value="0" />
+                    </div>
+                    <div>
+                      <label class="form-label" for="h2h-input-series-a">Series A</label>
+                      <input type="number" id="h2h-input-series-a" class="form-control font-mono-num" min="0" value="0" />
+                    </div>
+                    <div>
+                      <label class="form-label" for="h2h-input-series-b">Series B</label>
+                      <input type="number" id="h2h-input-series-b" class="form-control font-mono-num" min="0" value="0" />
+                    </div>
+                  </div>
+                  <div style="display:flex;flex-wrap:wrap;gap:0.5rem;">
+                    <button type="button" class="btn btn-secondary btn-sm" id="submit-h2h-event-btn">Push Live Score</button>
+                    <button type="button" class="btn btn-lime btn-sm" id="h2h-win-a-btn">Winner: Team A</button>
+                    <button type="button" class="btn btn-lime btn-sm" id="h2h-win-b-btn">Winner: Team B</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- BR / FFA Lobby Result Sheet -->
+            <div class="poc-panel hidden" id="poc-lobby-controls">
+              <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;margin-bottom:1rem;">
+                <h3 class="font-display" style="margin:0;font-size:1.3rem;text-transform:uppercase;">Lobby Result Sheet</h3>
+                <div style="display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center;">
+                  <input type="text" id="lobby-new-name" class="form-control" style="width:170px;" placeholder="Optional Lobby Name" />
+                  <button type="button" class="btn btn-secondary btn-sm" id="create-lobby-btn">+ New Lobby</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="auto-fill-ranks-btn">Auto-Fill Remaining Ranks</button>
+                </div>
+              </div>
+
+              <div style="margin-bottom:0.85rem;">
+                <label class="form-label" for="lobby-select">Target Lobby</label>
+                <select id="lobby-select" class="form-control"></select>
+              </div>
+
+              <div id="lobby-dup-warning" class="hidden" style="margin-bottom:0.85rem;padding:0.65rem 0.9rem;border-radius:var(--radius-sm);background:rgba(248,113,113,0.14);border:1px solid rgba(248,113,113,0.4);color:#fecaca;font-size:0.82rem;font-weight:600;">
+                Duplicate finishing rank detected! Every squad/player must have a unique placement before submitting.
+              </div>
+
+              <div style="display:grid;grid-template-columns:1fr 110px 100px;gap:0.65rem;padding-bottom:0.4rem;border-bottom:1px solid var(--border-subtle);font-size:0.68rem;font-weight:700;text-transform:uppercase;letter-spacing:0.1em;color:var(--text-muted);">
+                <span>Participant</span>
+                <span>Placement</span>
+                <span>Kills</span>
+              </div>
+              <div id="lobby-sheet-rows" style="margin-bottom:1rem;"></div>
+
+              <button type="button" class="btn btn-lime" id="submit-lobby-results-btn">Submit Official Lobby Results</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 9. CLUB STATISTICS & FOOTER -->
+    <section class="portal-section" id="stats">
+      <div class="portal-container">
+        <div class="stats-band">
+          <div class="stat-card">
+            <div class="stat-number font-mono-num" id="stat-active-games">5</div>
+            <div class="stat-label">Active Game Titles</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-number font-mono-num" id="stat-total-events">0</div>
+            <div class="stat-label">Tournaments Hosted</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-number font-mono-num" id="stat-total-teams">0</div>
+            <div class="stat-label">Registered Teams / Players</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-number" id="stat-telemetry-state">STANDBY</div>
+            <div class="stat-label">WebSocket Telemetry</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="portal-container footer-inner">
+      <div>
+        <strong style="color:var(--text-primary);">SideQuest SIG</strong> — Official Esports Special Interest Group, Scaler School of Technology.
+      </div>
+      <div style="display:flex;align-items:center;gap:1.25rem;flex-wrap:wrap;">
+        <a href="https://www.instagram.com/sidequests.sst" target="_blank" rel="noopener noreferrer" style="color:var(--accent-lime);text-decoration:none;font-weight:600;">
+          Instagram @sidequests.sst
+        </a>
+        <a href="/docs" style="color:var(--text-secondary);text-decoration:none;">API Docs</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- MODAL: POC LOGIN -->
+  <div class="modal-backdrop hidden" id="poc-modal" role="dialog" aria-modal="true" aria-labelledby="poc-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="font-display" id="poc-modal-title" style="margin:0;font-size:1.6rem;text-transform:uppercase;">POC Command Access</h3>
+        <button type="button" class="btn btn-ghost btn-sm" id="poc-close-btn">Close</button>
+      </div>
+      <p style="margin:0 0 1rem;font-size:0.86rem;color:var(--text-secondary);">
+        Enter the SideQuest SIG club admin key to unlock tournament creation, roster management, and live referee scoring.
       </p>
-      <form id="poc-login-form" class="space-y-3">
-        <input
-          id="poc-key-input"
-          type="password"
-          required
-          placeholder="Enter club Admin Key..."
-          class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
-        />
-        <p id="poc-modal-error" class="hidden text-xs text-rose-400 font-medium"></p>
-        <div class="flex justify-end gap-2">
-          <button id="poc-cancel-btn" type="button" class="px-3.5 py-2 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300">
-            Cancel
-          </button>
-          <button type="submit" class="px-4 py-2 rounded-lg text-xs font-bold bg-cyan-500 hover:bg-cyan-400 text-slate-950">
-            Unlock POC Mode
-          </button>
+      <form id="poc-login-form" style="display:flex;flex-direction:column;gap:0.9rem;">
+        <div>
+          <label class="form-label" for="poc-key-input">Admin Key (X-Admin-Key)</label>
+          <input type="password" id="poc-key-input" class="form-control" placeholder="Enter admin key" required />
+        </div>
+        <div id="poc-modal-error" class="hidden" style="color:#fca5a5;font-size:0.82rem;font-weight:600;"></div>
+        <div style="display:flex;justify-content:flex-end;gap:0.5rem;">
+          <button type="button" class="btn btn-ghost" id="poc-cancel-btn">Cancel</button>
+          <button type="submit" class="btn btn-lime">Unlock Studio</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- POC Event Builder Modal (+ Create Tournament) -->
-  <div id="create-tournament-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-5 shadow-2xl space-y-4">
-      <div class="flex items-center justify-between">
-        <h3 class="text-base font-bold text-white">Launch New Tournament</h3>
-        <button id="ct-close-btn" type="button" class="text-slate-400 hover:text-white text-lg leading-none">&times;</button>
+  <!-- MODAL: CREATE TOURNAMENT -->
+  <div class="modal-backdrop hidden" id="create-tournament-modal" role="dialog" aria-modal="true" aria-labelledby="ct-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="font-display" id="ct-modal-title" style="margin:0;font-size:1.6rem;text-transform:uppercase;">Launch Tournament</h3>
+        <button type="button" class="btn btn-ghost btn-sm" id="ct-close-btn">Close</button>
       </div>
-      <form id="create-tournament-form" class="space-y-3.5 text-xs">
+      <form id="create-tournament-form" style="display:flex;flex-direction:column;gap:0.85rem;">
         <div>
-          <label class="block text-slate-300 font-semibold mb-1" for="ct-title">Tournament Name</label>
-          <input id="ct-title" type="text" required placeholder="e.g., SST BGMI Campus Clash S2" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white" />
+          <label class="form-label" for="ct-title">Tournament Title</label>
+          <input type="text" id="ct-title" class="form-control" placeholder="e.g. SST CODM Winter Major" required />
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        <div class="grid-2">
           <div>
-            <label class="block text-slate-300 font-semibold mb-1" for="ct-game">Game Title</label>
-            <select id="ct-game" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
-              <option value="codm">CODM</option>
+            <label class="form-label" for="ct-game">Game Title</label>
+            <select id="ct-game" class="form-control">
+              <option value="codm">CODM (Call of Duty: Mobile)</option>
               <option value="bgmi">BGMI</option>
               <option value="free_fire">Free Fire</option>
               <option value="fifa">FIFA / EA FC</option>
@@ -377,1131 +593,81 @@
             </select>
           </div>
           <div>
-            <label class="block text-slate-300 font-semibold mb-1" for="ct-format">Format</label>
-            <select id="ct-format" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
-              <option value="head_to_head">Head-to-Head</option>
-              <option value="battle_royale">Battle Royale</option>
+            <label class="form-label" for="ct-format">Format</label>
+            <select id="ct-format" class="form-control">
+              <option value="head_to_head">Head-to-Head Elimination</option>
+              <option value="battle_royale">Battle Royale Squads</option>
               <option value="ffa_lobby">Solo FFA Lobby</option>
             </select>
           </div>
-          <div id="ct-bo-wrap">
-            <label class="block text-slate-300 font-semibold mb-1" for="ct-best-of">Series</label>
-            <select id="ct-best-of" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
-              <option value="3">BO3</option>
-              <option value="1">BO1</option>
-              <option value="5">BO5</option>
-            </select>
+        </div>
+        <div id="ct-bo-wrap">
+          <label class="form-label" for="ct-best-of">Bracket Best-Of</label>
+          <select id="ct-best-of" class="form-control">
+            <option value="1">BO1</option>
+            <option value="3" selected>BO3</option>
+            <option value="5">BO5</option>
+          </select>
+        </div>
+        <div class="grid-2">
+          <div>
+            <label class="form-label" for="ct-reg-closes">Registration Closes At</label>
+            <input type="datetime-local" id="ct-reg-closes" class="form-control" />
+          </div>
+          <div>
+            <label class="form-label" for="ct-starts-at">Event Starts At</label>
+            <input type="datetime-local" id="ct-starts-at" class="form-control" />
           </div>
         </div>
         <div>
-          <label class="block text-slate-300 font-semibold mb-1" for="ct-teams">
-            Participants (comma-separated, optional <code class="text-cyan-300">[TAG]</code>)
-          </label>
-          <textarea
-            id="ct-teams"
-            rows="3"
-            required
-            placeholder="Team Soul [SOUL], GodLike [GODL], Blind [BLND], Entity [ENT]"
-            class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white"
-          ></textarea>
-          <p class="text-[11px] text-slate-400 mt-1">
-            Head-to-head brackets require 4, 8, or 16 teams. Battle Royale &amp; Smash Karts accept any squad/player count and auto-create Match 1.
-          </p>
+          <label class="form-label" for="ct-teams">Initial Teams / Players (comma-separated, optional)</label>
+          <textarea id="ct-teams" class="form-control" rows="3" placeholder="Team Alpha, Team Bravo, Team Charlie, Team Delta"></textarea>
         </div>
-        <p id="ct-error" class="hidden text-xs text-rose-400 font-medium"></p>
-        <div class="flex justify-end gap-2 pt-1">
-          <button id="ct-cancel-btn" type="button" class="px-3.5 py-2 rounded-lg font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300">Cancel</button>
-          <button id="ct-submit-btn" type="submit" class="px-4 py-2 rounded-lg font-bold bg-indigo-600 hover:bg-indigo-500 text-white">Create &amp; Launch Event</button>
+        <div id="ct-error" class="hidden" style="color:#fca5a5;font-size:0.82rem;font-weight:600;"></div>
+        <div style="display:flex;justify-content:flex-end;gap:0.5rem;">
+          <button type="button" class="btn btn-ghost" id="ct-cancel-btn">Cancel</button>
+          <button type="submit" class="btn btn-lime" id="ct-submit-btn">Create Event</button>
         </div>
       </form>
     </div>
   </div>
 
-  <script>
-    const ADMIN_STORAGE_KEY = "sidequest_admin_key";
-    const GAME_META = {
-      codm: { badge: "CODM", format: "5v5 BO3", defaultFormat: "head_to_head", color: "bg-amber-950 text-amber-300 border-amber-700/70" },
-      bgmi: { badge: "BGMI", format: "BR Squads", defaultFormat: "battle_royale", color: "bg-orange-950 text-orange-300 border-orange-700/70" },
-      free_fire: { badge: "FREE FIRE", format: "BR Squads", defaultFormat: "battle_royale", color: "bg-rose-950 text-rose-300 border-rose-700/70" },
-      fifa: { badge: "FIFA / EA FC", format: "1v1 Knockout", defaultFormat: "head_to_head", color: "bg-emerald-950 text-emerald-300 border-emerald-700/70" },
-      smash_karts: { badge: "SMASH KARTS", format: "Solo FFA", defaultFormat: "ffa_lobby", color: "bg-purple-950 text-purple-300 border-purple-700/70" },
-    };
-
-    const BO1_STEPS = [["A","ban"],["B","ban"],["A","ban"],["B","ban"],["A","ban"],["B","ban"],[null,"decider"]];
-    const BO3_STEPS = [["A","ban"],["B","ban"],["A","pick"],["B","pick"],["A","ban"],["B","ban"],[null,"decider"]];
-    const BO5_STEPS = [["A","ban"],["B","ban"],["A","pick"],["B","pick"],["A","pick"],["B","pick"],[null,"decider"]];
-
-    const state = {
-      tournaments: [],
-      filterGame: "all",
-      activeTournament: null,
-      selectedMatchId: null,
-      activeLobbyTab: "overall", // "overall" or lobby UUID
-      editingLobbyId: null,
-      ws: null,
-      wsTournamentId: null,
-      adminKey: sessionStorage.getItem(ADMIN_STORAGE_KEY) || "",
-      pocUnlocked: false,
-    };
-
-    const el = {
-      wsBadge: document.getElementById("ws-status-badge"),
-      wsDot: document.getElementById("ws-status-dot"),
-      wsText: document.getElementById("ws-status-text"),
-      toast: document.getElementById("toast"),
-      eventCardsGrid: document.getElementById("event-cards-grid"),
-      liveTickerText: document.getElementById("live-ticker-text"),
-      liveTickerTime: document.getElementById("live-ticker-time"),
-      stageEmptyState: document.getElementById("stage-empty-state"),
-      stageHeader: document.getElementById("stage-header"),
-      stageGameBadge: document.getElementById("stage-game-badge"),
-      stageFormatBadge: document.getElementById("stage-format-badge"),
-      stageLiveBadge: document.getElementById("stage-live-badge"),
-      stageTitle: document.getElementById("stage-title"),
-      stageRulesHint: document.getElementById("stage-rules-hint"),
-      h2hStage: document.getElementById("h2h-stage"),
-      lobbyStage: document.getElementById("lobby-stage"),
-      bracketGrid: document.getElementById("bracket-grid"),
-      h2hMatchLabel: document.getElementById("h2h-match-label"),
-      h2hMatchStatus: document.getElementById("h2h-match-status"),
-      h2hTeamATag: document.getElementById("h2h-team-a-tag"),
-      h2hTeamAName: document.getElementById("h2h-team-a-name"),
-      h2hTeamBTag: document.getElementById("h2h-team-b-tag"),
-      h2hTeamBName: document.getElementById("h2h-team-b-name"),
-      h2hScoreA: document.getElementById("h2h-score-a"),
-      h2hScoreB: document.getElementById("h2h-score-b"),
-      h2hVetoSection: document.getElementById("h2h-veto-section"),
-      h2hNoVetoBanner: document.getElementById("h2h-no-veto-banner"),
-      h2hVetoHint: document.getElementById("h2h-veto-hint"),
-      h2hVetoPills: document.getElementById("h2h-veto-pills"),
-      h2hAdminDrawer: document.getElementById("h2h-admin-drawer"),
-      h2hVetoPanel: document.getElementById("h2h-veto-panel"),
-      vetoTeamSelect: document.getElementById("veto-team-select"),
-      vetoActionSelect: document.getElementById("veto-action-select"),
-      vetoMapSelect: document.getElementById("veto-map-select"),
-      submitVetoBtn: document.getElementById("submit-veto-btn"),
-      h2hInputMode: document.getElementById("h2h-input-mode"),
-      h2hInputGame: document.getElementById("h2h-input-game"),
-      h2hInputMapA: document.getElementById("h2h-input-map-a"),
-      h2hInputMapB: document.getElementById("h2h-input-map-b"),
-      h2hInputSeriesA: document.getElementById("h2h-input-series-a"),
-      h2hInputSeriesB: document.getElementById("h2h-input-series-b"),
-      submitH2hEventBtn: document.getElementById("submit-h2h-event-btn"),
-      h2hWinABtn: document.getElementById("h2h-win-a-btn"),
-      h2hWinBBtn: document.getElementById("h2h-win-b-btn"),
-      lobbyTabs: document.getElementById("lobby-tabs"),
-      lobbyTabActions: document.getElementById("lobby-tab-actions"),
-      podiumStrip: document.getElementById("podium-strip"),
-      lobbyTableWrap: document.getElementById("lobby-table-wrap"),
-      standingsThead: document.getElementById("standings-thead"),
-      standingsTbody: document.getElementById("standings-tbody"),
-      lobbyPendingEmpty: document.getElementById("lobby-pending-empty"),
-      lobbyPendingTitle: document.getElementById("lobby-pending-title"),
-      lobbyAdminDrawer: document.getElementById("lobby-admin-drawer"),
-      lobbySelect: document.getElementById("lobby-select"),
-      createLobbyBtn: document.getElementById("create-lobby-btn"),
-      autoFillRanksBtn: document.getElementById("auto-fill-ranks-btn"),
-      lobbyDupWarning: document.getElementById("lobby-dup-warning"),
-      lobbySheetRows: document.getElementById("lobby-sheet-rows"),
-      submitLobbyResultsBtn: document.getElementById("submit-lobby-results-btn"),
-      refreshBtn: document.getElementById("refresh-btn"),
-      createTournamentBtn: document.getElementById("create-tournament-btn"),
-      seedAllBtn: document.getElementById("seed-all-btn"),
-      pocLoginBtn: document.getElementById("poc-login-btn"),
-      pocLockBtn: document.getElementById("poc-lock-btn"),
-      pocModeBadge: document.getElementById("poc-mode-badge"),
-      pocModal: document.getElementById("poc-modal"),
-      pocModalClose: document.getElementById("poc-modal-close"),
-      pocCancelBtn: document.getElementById("poc-cancel-btn"),
-      pocLoginForm: document.getElementById("poc-login-form"),
-      pocKeyInput: document.getElementById("poc-key-input"),
-      pocModalError: document.getElementById("poc-modal-error"),
-      ctModal: document.getElementById("create-tournament-modal"),
-      ctCloseBtn: document.getElementById("ct-close-btn"),
-      ctCancelBtn: document.getElementById("ct-cancel-btn"),
-      ctForm: document.getElementById("create-tournament-form"),
-      ctTitle: document.getElementById("ct-title"),
-      ctGame: document.getElementById("ct-game"),
-      ctFormat: document.getElementById("ct-format"),
-      ctBoWrap: document.getElementById("ct-bo-wrap"),
-      ctBestOf: document.getElementById("ct-best-of"),
-      ctTeams: document.getElementById("ct-teams"),
-      ctError: document.getElementById("ct-error"),
-      ctSubmitBtn: document.getElementById("ct-submit-btn"),
-    };
-
-    function setTicker(message, ts = new Date().toISOString()) {
-      el.liveTickerText.textContent = message;
-      el.liveTickerTime.textContent = new Date(ts).toLocaleTimeString();
-    }
-
-    function applyPocUiState() {
-      const unlocked = state.pocUnlocked;
-      el.pocLoginBtn.classList.toggle("hidden", unlocked);
-      el.pocLockBtn.classList.toggle("hidden", !unlocked);
-      el.createTournamentBtn.classList.toggle("hidden", !unlocked);
-      el.seedAllBtn.classList.toggle("hidden", !unlocked);
-      el.pocModeBadge.classList.toggle("hidden", !unlocked);
-      el.h2hAdminDrawer.classList.toggle("hidden", !unlocked);
-      el.lobbyAdminDrawer.classList.toggle("hidden", !unlocked);
-      if (state.activeTournament && state.activeTournament.format_type !== "head_to_head") {
-        renderLobbyStage(state.activeTournament);
-      }
-    }
-
-    function lockPocMode(notify = false) {
-      sessionStorage.removeItem(ADMIN_STORAGE_KEY);
-      state.adminKey = "";
-      state.pocUnlocked = false;
-      applyPocUiState();
-      if (notify) showToast("POC Referee Mode locked.");
-    }
-
-    async function verifyAdminKey(candidateKey) {
-      const resp = await fetch("/api/v1/admin/verify", {
-        method: "POST",
-        headers: { "X-Admin-Key": candidateKey },
-      });
-      return resp.ok;
-    }
-
-    async function adminFetch(url, options = {}) {
-      const headers = { ...(options.headers || {}), "X-Admin-Key": state.adminKey };
-      const resp = await fetch(url, { ...options, headers });
-      if (resp.status === 401) {
-        lockPocMode(false);
-        showToast("Admin session unauthorized. Please unlock POC Login again.", true);
-      }
-      return resp;
-    }
-
-    function showToast(msg, isError = false) {
-      el.toast.textContent = msg;
-      el.toast.className = isError
-        ? "rounded-xl px-4 py-2.5 text-sm font-medium border bg-rose-950/80 text-rose-200 border-rose-800"
-        : "rounded-xl px-4 py-2.5 text-sm font-medium border bg-emerald-950/80 text-emerald-200 border-emerald-800";
-      setTimeout(() => el.toast.classList.add("hidden"), 4500);
-    }
-
-    function setWsStatus(connected) {
-      if (connected) {
-        el.wsBadge.className = "inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-950/70 text-emerald-300 border border-emerald-800/70 shrink-0";
-        el.wsDot.className = "h-2 w-2 rounded-full bg-emerald-400 animate-pulse";
-        el.wsText.textContent = "Connected";
-      } else {
-        el.wsBadge.className = "inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold bg-rose-950/70 text-rose-300 border border-rose-800/70 shrink-0";
-        el.wsDot.className = "h-2 w-2 rounded-full bg-rose-400";
-        el.wsText.textContent = "Disconnected";
-      }
-    }
-
-    function formatTickerFromEvent(payload) {
-      const t = state.activeTournament;
-      const teamsById = new Map((t?.teams || []).map((tm) => [tm.id, tm]));
-      const d = payload.data || {};
-
-      if (payload.event_type === "standings_update") {
-        if (d.lobby && d.standings && d.standings.length > 0) {
-          const leader = d.standings[0];
-          return `LIVE UPDATE • ${d.lobby.name} results posted! [${leader.team_tag}] ${leader.team_name} holds #1 overall (${leader.total_points} pts)`;
-        }
-        if (d.lobby_created) {
-          return `LIVE UPDATE • ${d.lobby_created.name} is now open for live scoring`;
-        }
-        return "LIVE UPDATE • Tournament standings refreshed";
-      }
-      if (payload.event_type === "veto_update") {
-        if (d.action === "decider") {
-          return `LIVE UPDATE • Map Veto #7 DECIDER locked: ${d.map_name}`;
-        }
-        const actor = d.team_id && teamsById.get(d.team_id) ? `[${teamsById.get(d.team_id).tag}]` : "Team";
-        return `LIVE UPDATE • Map Veto #${d.step_order}: ${actor} ${String(d.action).toUpperCase()} ${d.map_name}`;
-      }
-      if (payload.event_type === "score_update") {
-        const mode = d.payload?.mode || "Live";
-        return `LIVE UPDATE • Game ${d.game_number} (${mode}): Map ${d.payload?.score_a ?? 0}-${d.payload?.score_b ?? 0} · Series ${d.score_a}-${d.score_b}`;
-      }
-      if (payload.event_type === "match_completed") {
-        const w = d.winner_id && teamsById.get(d.winner_id) ? `[${teamsById.get(d.winner_id).tag}] ${teamsById.get(d.winner_id).name}` : "Winner";
-        return `LIVE UPDATE • ${w} wins (${d.score_a}-${d.score_b}) and advances!`;
-      }
-      if (payload.event_type === "bracket_update") {
-        return `LIVE UPDATE • Knockout bracket generated (${d.total_matches} matches)`;
-      }
-      return `LIVE UPDATE • ${payload.event_type}`;
-    }
-
-    function connectTournamentWs(tournamentId) {
-      if (state.ws && state.wsTournamentId === tournamentId && state.ws.readyState === WebSocket.OPEN) {
-        return;
-      }
-      if (state.ws) {
-        state.ws.onclose = null;
-        state.ws.close();
-        state.ws = null;
-      }
-      state.wsTournamentId = tournamentId;
-      if (!tournamentId) {
-        setWsStatus(false);
-        return;
-      }
-
-      const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
-      const ws = new WebSocket(`${proto}//${window.location.host}/ws/tournaments/${tournamentId}`);
-      state.ws = ws;
-
-      ws.onopen = () => setWsStatus(true);
-      ws.onclose = () => setWsStatus(false);
-      ws.onerror = () => setWsStatus(false);
-      ws.onmessage = async (event) => {
-        try {
-          const parsed = JSON.parse(event.data);
-          setTicker(formatTickerFromEvent(parsed), parsed.timestamp);
-          if (state.activeTournament && state.activeTournament.id === tournamentId) {
-            await selectTournament(tournamentId, false);
-          }
-        } catch (err) {
-          console.error("WS parse error", err);
-        }
-      };
-    }
-
-    function renderEventCards() {
-      const filtered = state.filterGame === "all"
-        ? state.tournaments
-        : state.tournaments.filter((t) => t.game_title === state.filterGame);
-
-      if (filtered.length === 0) {
-        el.eventCardsGrid.innerHTML = `
-          <div class="col-span-full bg-slate-900/60 border border-dashed border-slate-800 rounded-xl p-6 text-center text-sm text-slate-400">
-            No tournaments posted for this filter yet.
-          </div>`;
-        return;
-      }
-
-      el.eventCardsGrid.innerHTML = filtered.map((t) => {
-        const meta = GAME_META[t.game_title] || { badge: t.game_title.toUpperCase(), format: t.format_type, color: "bg-slate-800 text-slate-200 border-slate-700" };
-        const isActive = state.activeTournament && state.activeTournament.id === t.id;
-        const unit = t.format_type === "ffa_lobby" ? "Players" : (t.format_type === "battle_royale" ? "Squads" : "Teams");
-        const statusBadge = t.status === "active"
-          ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-extrabold bg-emerald-950 text-emerald-300 border border-emerald-700"><span class="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse"></span>LIVE</span>'
-          : `<span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-slate-800 text-slate-300">${t.status}</span>`;
-
-        return `
-          <button
-            type="button"
-            data-tournament-id="${t.id}"
-            class="event-card text-left rounded-xl p-3.5 border transition shadow-md ${
-              isActive
-                ? "bg-slate-800/95 border-cyan-500 ring-1 ring-cyan-500/50"
-                : "bg-slate-900/80 border-slate-800 hover:border-slate-600 hover:bg-slate-800/50"
-            }"
-          >
-            <div class="flex items-center justify-between gap-2 mb-2">
-              <span class="px-2 py-0.5 rounded border text-[10px] font-extrabold ${meta.color}">${meta.badge}</span>
-              ${statusBadge}
-            </div>
-            <div class="text-sm font-bold text-white truncate">${t.title}</div>
-            <div class="flex items-center justify-between text-[11px] text-slate-400 mt-2">
-              <span>${t.rules_config?.label || meta.format}</span>
-              <span class="font-mono">${t.participant_count} ${unit}</span>
-            </div>
-          </button>`;
-      }).join("");
-
-      document.querySelectorAll(".event-card").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          state.selectedMatchId = null;
-          state.activeLobbyTab = "overall";
-          state.editingLobbyId = null;
-          selectTournament(btn.dataset.tournamentId, true);
-        });
-      });
-    }
-
-    function renderStage() {
-      const t = state.activeTournament;
-      if (!t) {
-        el.stageEmptyState.classList.remove("hidden");
-        el.stageHeader.classList.add("hidden");
-        el.h2hStage.classList.add("hidden");
-        el.lobbyStage.classList.add("hidden");
-        return;
-      }
-
-      el.stageEmptyState.classList.add("hidden");
-      el.stageHeader.classList.remove("hidden");
-
-      const meta = GAME_META[t.game_title] || { badge: t.game_title.toUpperCase(), format: t.format_type, color: "bg-slate-800 text-cyan-300" };
-      el.stageGameBadge.textContent = meta.badge;
-      el.stageFormatBadge.textContent = t.rules_config?.label || meta.format;
-      el.stageTitle.textContent = t.title;
-      el.stageLiveBadge.classList.toggle("hidden", t.status !== "active");
-
-      if (t.format_type === "head_to_head") {
-        el.stageRulesHint.textContent = t.veto_enabled ? "Map Veto: Enabled" : "Direct Matchups · No Map Veto";
-        el.lobbyStage.classList.add("hidden");
-        el.h2hStage.classList.remove("hidden");
-        renderH2HStage(t);
-      } else {
-        const killPts = t.rules_config?.kill_points ?? 1;
-        const winPts = t.rules_config?.placement_points?.["1"] ?? 10;
-        const winLabel = t.rules_config?.win_label || "Win";
-        el.stageRulesHint.textContent = `${winLabel}: +${winPts} Place Pts · Kill: +${killPts} Pt`;
-        el.h2hStage.classList.add("hidden");
-        el.lobbyStage.classList.remove("hidden");
-        renderLobbyStage(t);
-      }
-    }
-
-    function renderH2HStage(t) {
-      const teamsById = new Map((t.teams || []).map((tm) => [tm.id, tm]));
-      const matches = t.matches || [];
-
-      if (matches.length === 0) {
-        el.bracketGrid.innerHTML = '<div class="col-span-full text-xs text-slate-400">No bracket generated yet.</div>';
-        return;
-      }
-
-      if (!state.selectedMatchId || !matches.some((m) => m.id === state.selectedMatchId)) {
-        const firstActive = matches.find((m) => m.status !== "completed" && m.team_a_id && m.team_b_id);
-        state.selectedMatchId = (firstActive || matches[0]).id;
-      }
-
-      const rounds = [...new Set(matches.map((m) => m.round_number))].sort((a, b) => a - b);
-      el.bracketGrid.innerHTML = rounds.map((r) => {
-        const rMatches = matches.filter((m) => m.round_number === r);
-        const roundName = r === rounds[rounds.length - 1] ? "Finals" : (r === rounds[rounds.length - 2] && rounds.length >= 2 ? "Semifinals" : `Round ${r}`);
-        return `
-          <div class="space-y-2.5">
-            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">${roundName}</div>
-            ${rMatches.map((m) => {
-              const ta = m.team_a_id && teamsById.get(m.team_a_id);
-              const tb = m.team_b_id && teamsById.get(m.team_b_id);
-              const selected = m.id === state.selectedMatchId;
-              return `
-                <button type="button" data-match-id="${m.id}" class="match-node w-full text-left rounded-xl p-3 border text-xs transition ${
-                  selected ? "bg-slate-800 border-cyan-500 ring-1 ring-cyan-500/40" : "bg-slate-950/80 border-slate-800 hover:border-slate-600"
-                }">
-                  <div class="flex items-center justify-between text-[10px] text-slate-400 mb-1.5">
-                    <span>Match #${m.match_number} &middot; BO${m.best_of}</span>
-                    <span class="uppercase font-bold ${m.status === "completed" ? "text-emerald-400" : "text-cyan-400"}">${m.status}</span>
-                  </div>
-                  <div class="flex justify-between font-semibold ${m.winner_id === m.team_a_id && m.winner_id ? "text-emerald-300" : "text-slate-200"}">
-                    <span>${ta ? `[${ta.tag}] ${ta.name}` : "TBD"}</span>
-                    <span class="font-mono">${m.score_a}</span>
-                  </div>
-                  <div class="flex justify-between font-semibold mt-1 ${m.winner_id === m.team_b_id && m.winner_id ? "text-emerald-300" : "text-slate-200"}">
-                    <span>${tb ? `[${tb.tag}] ${tb.name}` : "TBD"}</span>
-                    <span class="font-mono">${m.score_b}</span>
-                  </div>
-                </button>`;
-            }).join("")}
-          </div>`;
-      }).join("");
-
-      document.querySelectorAll(".match-node").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          state.selectedMatchId = btn.dataset.matchId;
-          renderH2HStage(state.activeTournament);
-        });
-      });
-
-      const m = matches.find((x) => x.id === state.selectedMatchId);
-      const teamA = m.team_a_id ? teamsById.get(m.team_a_id) : null;
-      const teamB = m.team_b_id ? teamsById.get(m.team_b_id) : null;
-
-      el.h2hMatchLabel.textContent = `Round ${m.round_number} · Match #${m.match_number} · BO${m.best_of}`;
-      el.h2hMatchStatus.textContent = m.status.toUpperCase();
-      el.h2hTeamATag.textContent = teamA ? `[${teamA.tag}] Seed #${teamA.seed}` : "TBD";
-      el.h2hTeamAName.textContent = teamA ? teamA.name : "Awaiting Winner";
-      el.h2hTeamBTag.textContent = teamB ? `[${teamB.tag}] Seed #${teamB.seed}` : "TBD";
-      el.h2hTeamBName.textContent = teamB ? teamB.name : "Awaiting Winner";
-      el.h2hScoreA.textContent = String(m.score_a);
-      el.h2hScoreB.textContent = String(m.score_b);
-
-      el.h2hWinABtn.textContent = teamA ? `Win [${teamA.tag}]` : "Win Team A";
-      el.h2hWinBBtn.textContent = teamB ? `Win [${teamB.tag}]` : "Win Team B";
-      const canFinish = Boolean(teamA && teamB && m.status !== "completed");
-      el.h2hWinABtn.disabled = !canFinish;
-      el.h2hWinBBtn.disabled = !canFinish;
-
-      if (t.game_title === "fifa") {
-        el.h2hInputMode.value = "Full Time";
-      } else if (el.h2hInputMode.value === "Full Time") {
-        el.h2hInputMode.value = "Hardpoint";
-      }
-
-      if (t.veto_enabled) {
-        el.h2hVetoSection.classList.remove("hidden");
-        el.h2hVetoPanel.classList.remove("hidden");
-        el.h2hNoVetoBanner.classList.add("hidden");
-        renderMatchVetoControls(t, m, teamA, teamB, teamsById);
-      } else {
-        el.h2hVetoSection.classList.add("hidden");
-        el.h2hVetoPanel.classList.add("hidden");
-        el.h2hNoVetoBanner.classList.remove("hidden");
-      }
-    }
-
-    function renderMatchVetoControls(t, m, teamA, teamB, teamsById) {
-      el.vetoTeamSelect.innerHTML = "";
-      if (teamA) el.vetoTeamSelect.add(new Option(`[${teamA.tag}] ${teamA.name}`, teamA.id));
-      if (teamB) el.vetoTeamSelect.add(new Option(`[${teamB.tag}] ${teamB.name}`, teamB.id));
-
-      const vetoes = m.vetoes || [];
-      const usedMaps = new Set(vetoes.map((v) => v.map_name));
-
-      el.h2hVetoPills.innerHTML = vetoes.length === 0
-        ? '<span class="text-slate-500">No map vetoes submitted yet.</span>'
-        : vetoes.map((v) => {
-            const actor = v.team_id && teamsById.get(v.team_id) ? teamsById.get(v.team_id).tag : "AUTO";
-            const cls = v.action === "pick"
-              ? "bg-emerald-950 text-emerald-300 border-emerald-700"
-              : v.action === "decider"
-                ? "bg-amber-950 text-amber-300 border-amber-700"
-                : "bg-rose-950 text-rose-300 border-rose-700";
-            return `<span class="px-2.5 py-1 rounded border ${cls}"><b>#${v.step_order} ${v.action.toUpperCase()}</b> (${actor}) ${v.map_name}</span>`;
-          }).join("");
-
-      const seq = m.best_of === 1 ? BO1_STEPS : (m.best_of === 5 ? BO5_STEPS : BO3_STEPS);
-      if (vetoes.length >= seq.length) {
-        el.h2hVetoHint.textContent = "Veto Complete";
-      } else {
-        const [slot, action] = seq[vetoes.length];
-        const expected = slot === "A" ? teamA : teamB;
-        el.h2hVetoHint.textContent = expected ? `Next: [${expected.tag}] ${action.toUpperCase()}` : "";
-        if (expected) el.vetoTeamSelect.value = expected.id;
-        if (action === "ban" || action === "pick") el.vetoActionSelect.value = action;
-      }
-
-      el.vetoMapSelect.innerHTML = "";
-      for (const mapName of t.map_pool || []) {
-        el.vetoMapSelect.add(new Option(usedMaps.has(mapName) ? `${mapName} (used)` : mapName, mapName));
-      }
-      const nextMap = (t.map_pool || []).find((mp) => !usedMaps.has(mp));
-      if (nextMap) el.vetoMapSelect.value = nextMap;
-    }
-
-    function renderPodiumStrip(standings, winLabel) {
-      if (!standings || standings.length === 0) {
-        el.podiumStrip.innerHTML = "";
-        el.podiumStrip.classList.add("hidden");
-        return;
-      }
-      el.podiumStrip.classList.remove("hidden");
-      const top3 = standings.slice(0, 3);
-      const themes = [
-        { border: "border-amber-400/60 bg-gradient-to-br from-amber-500/15 via-slate-900 to-slate-950", badge: "bg-amber-400 text-slate-950", label: "#1 GOLD", pts: "text-amber-300" },
-        { border: "border-slate-400/50 bg-gradient-to-br from-slate-400/10 via-slate-900 to-slate-950", badge: "bg-slate-300 text-slate-950", label: "#2 SILVER", pts: "text-slate-200" },
-        { border: "border-orange-500/50 bg-gradient-to-br from-orange-500/10 via-slate-900 to-slate-950", badge: "bg-orange-400 text-slate-950", label: "#3 BRONZE", pts: "text-orange-300" },
-      ];
-      el.podiumStrip.innerHTML = top3.map((s, idx) => {
-        const th = themes[idx];
-        return `
-          <div class="rounded-2xl border p-4 shadow-lg ${th.border}">
-            <div class="flex items-center justify-between gap-2 mb-2">
-              <span class="px-2.5 py-0.5 rounded-md text-[10px] font-black tracking-wider ${th.badge}">${th.label}</span>
-              <span class="text-xs font-mono text-slate-400">${s.matches_played} Matches</span>
-            </div>
-            <div class="flex items-baseline justify-between gap-2">
-              <div class="truncate">
-                <span class="text-xs font-mono text-cyan-400 mr-1">[${s.team_tag}]</span>
-                <span class="text-base font-extrabold text-white">${s.team_name}</span>
-              </div>
-              <div class="text-2xl font-black tabular-nums ${th.pts}">${s.total_points} <span class="text-[11px] font-semibold text-slate-400">PTS</span></div>
-            </div>
-            <div class="flex items-center gap-4 text-xs text-slate-300 mt-3 pt-2.5 border-t border-slate-800/80">
-              <span><b class="text-emerald-300">${s.wins}</b> ${winLabel}</span>
-              <span><b class="text-white">${s.kills}</b> Kills</span>
-              <span><b class="text-slate-200">${s.placement_points}</b> Place Pts</span>
-            </div>
-          </div>`;
-      }).join("");
-    }
-
-    function renderLobbyStage(t) {
-      const lobbies = t.lobbies || [];
-      const winLabel = t.rules_config?.win_label || "Wins";
-
-      if (state.activeLobbyTab !== "overall" && !lobbies.some((l) => l.id === state.activeLobbyTab)) {
-        state.activeLobbyTab = "overall";
-      }
-
-      // Render Match-by-Match Tabs
-      const tabButtons = [
-        `<button type="button" data-lobby-tab="overall" class="lobby-tab-btn px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${
-          state.activeLobbyTab === "overall"
-            ? "bg-cyan-500 text-slate-950 shadow"
-            : "bg-slate-800/90 text-slate-300 hover:bg-slate-700"
-        }">Overall Standings</button>`,
-        ...lobbies.map((l) => {
-          const active = state.activeLobbyTab === l.id;
-          const dot = l.status === "completed" ? "bg-emerald-400" : "bg-amber-400";
-          return `<button type="button" data-lobby-tab="${l.id}" class="lobby-tab-btn inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${
-            active ? "bg-cyan-500 text-slate-950 shadow" : "bg-slate-800/90 text-slate-300 hover:bg-slate-700"
-          }"><span class="h-1.5 w-1.5 rounded-full ${active ? "bg-slate-950" : dot}"></span>${l.name}</button>`;
-        }),
-      ];
-      el.lobbyTabs.innerHTML = tabButtons.join("");
-
-      document.querySelectorAll(".lobby-tab-btn").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          state.activeLobbyTab = btn.dataset.lobbyTab;
-          renderLobbyStage(state.activeTournament);
-        });
-      });
-
-      el.lobbyTabActions.innerHTML = "";
-
-      if (state.activeLobbyTab === "overall") {
-        const standings = t.standings || [];
-        el.lobbyPendingEmpty.classList.add("hidden");
-        el.lobbyTableWrap.classList.remove("hidden");
-        renderPodiumStrip(standings, winLabel);
-
-        el.standingsThead.innerHTML = `
-          <tr>
-            <th class="py-3 px-4">Rank</th>
-            <th class="py-3 px-4">Squad / Player</th>
-            <th class="py-3 px-3 text-center">Matches</th>
-            <th class="py-3 px-3 text-center">${winLabel}</th>
-            <th class="py-3 px-3 text-center">Place Pts</th>
-            <th class="py-3 px-3 text-center">Kills</th>
-            <th class="py-3 px-4 text-right">Total Pts</th>
-          </tr>`;
-
-        el.standingsTbody.innerHTML = standings.length === 0
-          ? '<tr><td colspan="7" class="py-8 text-center text-slate-500">No participants registered yet.</td></tr>'
-          : standings.map((s) => {
-              const rankBadge = s.rank === 1
-                ? "bg-amber-500/20 text-amber-300 border border-amber-500/50"
-                : s.rank <= 3
-                  ? "bg-cyan-500/15 text-cyan-300 border border-cyan-500/40"
-                  : "bg-slate-800 text-slate-300";
-              return `
-                <tr class="hover:bg-slate-800/40 transition">
-                  <td class="py-3 px-4"><span class="inline-flex w-6 h-6 items-center justify-center rounded-md text-xs font-extrabold ${rankBadge}">${s.rank}</span></td>
-                  <td class="py-3 px-4 font-semibold text-white"><span class="font-mono text-cyan-400 mr-1.5">[${s.team_tag}]</span>${s.team_name}</td>
-                  <td class="py-3 px-3 text-center font-mono text-slate-300">${s.matches_played}</td>
-                  <td class="py-3 px-3 text-center font-mono text-emerald-300 font-bold">${s.wins}</td>
-                  <td class="py-3 px-3 text-center font-mono text-slate-300">${s.placement_points}</td>
-                  <td class="py-3 px-3 text-center font-mono text-slate-300">${s.kills}</td>
-                  <td class="py-3 px-4 text-right font-mono font-extrabold text-amber-300">${s.total_points}</td>
-                </tr>`;
-            }).join("");
-      } else {
-        // Per-Match Scoreboard Tab
-        el.podiumStrip.classList.add("hidden");
-        const lobby = lobbies.find((l) => l.id === state.activeLobbyTab);
-
-        if (state.pocUnlocked && lobby) {
-          const btnLabel = lobby.status === "completed" ? "Edit Match Sheet" : "Score This Match";
-          const editBtn = document.createElement("button");
-          editBtn.type = "button";
-          editBtn.className = "px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-500/90 hover:bg-amber-400 text-slate-950 transition";
-          editBtn.textContent = btnLabel;
-          editBtn.addEventListener("click", () => {
-            state.editingLobbyId = lobby.id;
-            el.lobbySelect.value = lobby.id;
-            populateRefereeSheet(t, lobby);
-            el.lobbyAdminDrawer.scrollIntoView({ behavior: "smooth", block: "nearest" });
-          });
-          el.lobbyTabActions.appendChild(editBtn);
-        }
-
-        if (!lobby || lobby.status !== "completed") {
-          el.lobbyTableWrap.classList.add("hidden");
-          el.lobbyPendingEmpty.classList.remove("hidden");
-          el.lobbyPendingTitle.textContent = lobby ? `${lobby.name} — Awaiting Results` : "Pending Match";
-        } else {
-          el.lobbyPendingEmpty.classList.add("hidden");
-          el.lobbyTableWrap.classList.remove("hidden");
-
-          el.standingsThead.innerHTML = `
-            <tr>
-              <th class="py-3 px-4">Rank</th>
-              <th class="py-3 px-4">Squad / Player</th>
-              <th class="py-3 px-3 text-center">Kills</th>
-              <th class="py-3 px-3 text-center">Placement Pts</th>
-              <th class="py-3 px-3 text-center">Kill Pts</th>
-              <th class="py-3 px-4 text-right">Match Total</th>
-            </tr>`;
-
-          el.standingsTbody.innerHTML = (lobby.results || []).map((r) => `
-            <tr class="hover:bg-slate-800/40 transition">
-              <td class="py-3 px-4"><span class="inline-flex w-6 h-6 items-center justify-center rounded-md text-xs font-extrabold ${
-                r.placement === 1 ? "bg-amber-500/20 text-amber-300 border border-amber-500/50" : "bg-slate-800 text-slate-300"
-              }">#${r.placement}</span></td>
-              <td class="py-3 px-4 font-semibold text-white"><span class="font-mono text-cyan-400 mr-1.5">[${r.team_tag}]</span>${r.team_name}</td>
-              <td class="py-3 px-3 text-center font-mono text-slate-200">${r.kills}</td>
-              <td class="py-3 px-3 text-center font-mono text-slate-300">${r.placement_points}</td>
-              <td class="py-3 px-3 text-center font-mono text-slate-300">${r.kill_points}</td>
-              <td class="py-3 px-4 text-right font-mono font-extrabold text-amber-300">${r.total_points}</td>
-            </tr>`).join("");
-        }
-      }
-
-      // Populate POC Lobby Selector (both pending and completed lobbies for editing)
-      el.lobbySelect.innerHTML = "";
-      if (lobbies.length === 0) {
-        el.lobbySelect.add(new Option("Click '+ New Lobby' first", ""));
-      } else {
-        for (const l of lobbies) {
-          const suffix = l.status === "completed" ? "completed · edit" : "pending";
-          el.lobbySelect.add(new Option(`${l.name} (${suffix})`, l.id));
-        }
-        const preferred =
-          (state.editingLobbyId && lobbies.find((l) => l.id === state.editingLobbyId)) ||
-          lobbies.find((l) => l.status !== "completed") ||
-          lobbies[0];
-        el.lobbySelect.value = preferred.id;
-        state.editingLobbyId = preferred.id;
-      }
-
-      const selectedLobby = lobbies.find((l) => l.id === el.lobbySelect.value) || null;
-      populateRefereeSheet(t, selectedLobby);
-    }
-
-    function populateRefereeSheet(t, lobby) {
-      const teams = t.teams || [];
-      const existingByTeam = new Map(((lobby && lobby.results) || []).map((r) => [r.team_id, r]));
-
-      el.lobbySheetRows.innerHTML = teams.map((tm) => {
-        const existing = existingByTeam.get(tm.id);
-        const currentPos = existing ? String(existing.placement) : "";
-        const currentKills = existing ? existing.kills : 0;
-
-        const rankOptions = [
-          `<option value="">— Rank —</option>`,
-          ...teams.map((_, i) => `<option value="${i + 1}" ${currentPos === String(i + 1) ? "selected" : ""}>#${i + 1}</option>`),
-        ].join("");
-
-        return `
-          <div data-row-team="${tm.id}" class="lobby-sheet-row flex items-center justify-between gap-2 bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs transition">
-            <div class="truncate font-semibold text-slate-200">
-              <span class="font-mono text-cyan-400 mr-1">[${tm.tag}]</span>${tm.name}
-            </div>
-            <div class="flex items-center gap-2 shrink-0">
-              <select data-team-id="${tm.id}" class="lobby-pos-select bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-slate-100 font-mono">
-                ${rankOptions}
-              </select>
-              <label class="text-[10px] text-slate-400">Kills</label>
-              <input type="number" min="0" value="${currentKills}" data-team-id="${tm.id}" class="lobby-kills-input w-14 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-center text-slate-100 font-mono" />
-            </div>
-          </div>`;
-      }).join("");
-
-      document.querySelectorAll(".lobby-pos-select").forEach((sel) => {
-        sel.addEventListener("change", validateLobbySheet);
-      });
-      validateLobbySheet();
-    }
-
-    function validateLobbySheet() {
-      const lobbyId = el.lobbySelect.value;
-      const selects = [...document.querySelectorAll(".lobby-pos-select")];
-      if (!lobbyId || selects.length === 0) {
-        el.lobbyDupWarning.classList.add("hidden");
-        el.submitLobbyResultsBtn.disabled = true;
-        return;
-      }
-
-      const counts = new Map();
-      let unassigned = 0;
-      for (const s of selects) {
-        if (!s.value) {
-          unassigned += 1;
-          continue;
-        }
-        counts.set(s.value, (counts.get(s.value) || 0) + 1);
-      }
-
-      const dupRanks = [...counts.entries()].filter(([, c]) => c > 1).map(([r]) => r);
-      for (const s of selects) {
-        const row = s.closest(".lobby-sheet-row");
-        const isDup = s.value && (counts.get(s.value) || 0) > 1;
-        row.classList.toggle("border-rose-500", isDup);
-        row.classList.toggle("bg-rose-950/30", isDup);
-        row.classList.toggle("border-slate-800", !isDup);
-      }
-
-      if (dupRanks.length > 0) {
-        el.lobbyDupWarning.textContent = `Duplicate position detected (#${dupRanks.join(", #")}): every team must have a unique finishing rank.`;
-        el.lobbyDupWarning.classList.remove("hidden");
-        el.submitLobbyResultsBtn.disabled = true;
-      } else if (unassigned > 0) {
-        el.lobbyDupWarning.textContent = `${unassigned} participant(s) still need a rank — assign ranks or click "Auto-Fill Remaining Ranks".`;
-        el.lobbyDupWarning.classList.remove("hidden");
-        el.submitLobbyResultsBtn.disabled = true;
-      } else {
-        el.lobbyDupWarning.classList.add("hidden");
-        el.submitLobbyResultsBtn.disabled = false;
-      }
-    }
-
-    function autoFillRemainingRanks() {
-      const selects = [...document.querySelectorAll(".lobby-pos-select")];
-      const total = selects.length;
-      const used = new Set();
-      const toFill = [];
-
-      for (const s of selects) {
-        if (s.value && !used.has(s.value)) {
-          used.add(s.value);
-        } else {
-          toFill.push(s);
-        }
-      }
-
-      let nextRank = 1;
-      for (const s of toFill) {
-        while (used.has(String(nextRank)) && nextRank <= total) {
-          nextRank += 1;
-        }
-        if (nextRank <= total) {
-          s.value = String(nextRank);
-          used.add(String(nextRank));
-        }
-      }
-      validateLobbySheet();
-    }
-
-    async function selectTournament(tournamentId, reconnectWs = true) {
-      if (!tournamentId) return;
-      const resp = await fetch(`/api/v1/tournaments/${tournamentId}`);
-      if (!resp.ok) {
-        showToast("Failed to load tournament details.", true);
-        return;
-      }
-      state.activeTournament = await resp.json();
-      renderEventCards();
-      renderStage();
-      if (reconnectWs) {
-        setTicker(`LIVE TELEMETRY READY • Watching ${state.activeTournament.title}`);
-        connectTournamentWs(tournamentId);
-      }
-    }
-
-    async function loadHub() {
-      const resp = await fetch("/api/v1/tournaments");
-      if (!resp.ok) {
-        showToast("Failed to load tournaments.", true);
-        return;
-      }
-      state.tournaments = await resp.json();
-      renderEventCards();
-
-      if (state.tournaments.length === 0) {
-        state.activeTournament = null;
-        renderStage();
-        connectTournamentWs(null);
-        return;
-      }
-
-      const stillExists = state.activeTournament && state.tournaments.some((t) => t.id === state.activeTournament.id);
-      const targetId = stillExists ? state.activeTournament.id : state.tournaments[0].id;
-      await selectTournament(targetId, true);
-    }
-
-    // POC Login Modal
-    el.pocLoginBtn.addEventListener("click", () => {
-      el.pocModalError.classList.add("hidden");
-      el.pocKeyInput.value = "";
-      el.pocModal.classList.remove("hidden");
-      el.pocKeyInput.focus();
-    });
-    el.pocModalClose.addEventListener("click", () => el.pocModal.classList.add("hidden"));
-    el.pocCancelBtn.addEventListener("click", () => el.pocModal.classList.add("hidden"));
-    el.pocLockBtn.addEventListener("click", () => lockPocMode(true));
-
-    el.pocLoginForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const key = el.pocKeyInput.value.trim();
-      if (!key) return;
-      if (!(await verifyAdminKey(key))) {
-        el.pocModalError.textContent = "Invalid Admin Key. Access denied (401).";
-        el.pocModalError.classList.remove("hidden");
-        return;
-      }
-      sessionStorage.setItem(ADMIN_STORAGE_KEY, key);
-      state.adminKey = key;
-      state.pocUnlocked = true;
-      applyPocUiState();
-      el.pocModal.classList.add("hidden");
-      showToast("POC Referee Mode unlocked.");
-    });
-
-    // Event Builder Modal (+ Create Tournament)
-    function syncFormatDefaults() {
-      const g = el.ctGame.value;
-      const meta = GAME_META[g];
-      if (meta) el.ctFormat.value = meta.defaultFormat;
-      el.ctBoWrap.classList.toggle("hidden", el.ctFormat.value !== "head_to_head");
-    }
-    el.ctGame.addEventListener("change", syncFormatDefaults);
-    el.ctFormat.addEventListener("change", () => {
-      el.ctBoWrap.classList.toggle("hidden", el.ctFormat.value !== "head_to_head");
-    });
-
-    el.createTournamentBtn.addEventListener("click", () => {
-      el.ctError.classList.add("hidden");
-      el.ctForm.reset();
-      syncFormatDefaults();
-      el.ctModal.classList.remove("hidden");
-      el.ctTitle.focus();
-    });
-    el.ctCloseBtn.addEventListener("click", () => el.ctModal.classList.add("hidden"));
-    el.ctCancelBtn.addEventListener("click", () => el.ctModal.classList.add("hidden"));
-
-    function parseTeamEntries(raw) {
-      return raw.split(",").map((item) => item.trim()).filter(Boolean).map((entry, idx) => {
-        const tagMatch = entry.match(/^(.+?)\s*\[([A-Za-z0-9]{2,5})\]$/);
-        if (tagMatch) {
-          return { name: tagMatch[1].trim(), tag: tagMatch[2].toUpperCase(), seed: idx + 1 };
-        }
-        const alpha = entry.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
-        const tag = (alpha.slice(0, 4) || `T${idx + 1}`).padEnd(2, "X").slice(0, 5);
-        return { name: entry, tag, seed: idx + 1 };
-      });
-    }
-
-    el.ctForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      el.ctError.classList.add("hidden");
-      const participants = parseTeamEntries(el.ctTeams.value);
-      const formatType = el.ctFormat.value;
-      if (formatType === "head_to_head" && ![4, 8, 16].includes(participants.length)) {
-        el.ctError.textContent = `Head-to-head brackets require 4, 8, or 16 teams (entered ${participants.length}).`;
-        el.ctError.classList.remove("hidden");
-        return;
-      }
-      if (participants.length < 2) {
-        el.ctError.textContent = "Enter at least 2 teams or players separated by commas.";
-        el.ctError.classList.remove("hidden");
-        return;
-      }
-
-      el.ctSubmitBtn.disabled = true;
-      try {
-        const tResp = await adminFetch("/api/v1/tournaments", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            title: el.ctTitle.value.trim(),
-            game_title: el.ctGame.value,
-            format_type: formatType,
-          }),
-        });
-        if (!tResp.ok) {
-          const err = await tResp.json().catch(() => ({}));
-          throw new Error(err.detail || "Failed to create tournament.");
-        }
-        const tournament = await tResp.json();
-
-        for (const p of participants) {
-          const pResp = await adminFetch(`/api/v1/tournaments/${tournament.id}/teams`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(p),
-          });
-          if (!pResp.ok) {
-            const err = await pResp.json().catch(() => ({}));
-            throw new Error(err.detail || `Failed to register ${p.name}.`);
-          }
-        }
-
-        if (formatType === "head_to_head") {
-          const bResp = await adminFetch(`/api/v1/tournaments/${tournament.id}/generate-bracket`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ best_of: Number(el.ctBestOf.value) || 3 }),
-          });
-          if (!bResp.ok) throw new Error("Failed to generate bracket.");
-        } else {
-          const lResp = await adminFetch(`/api/v1/tournaments/${tournament.id}/lobbies`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({}),
-          });
-          if (!lResp.ok) throw new Error("Failed to initialize Match 1 lobby.");
-        }
-
-        el.ctModal.classList.add("hidden");
-        state.activeTournament = tournament;
-        state.activeLobbyTab = "overall";
-        state.selectedMatchId = null;
-        await loadHub();
-        showToast(`Launched "${tournament.title}"!`);
-      } catch (err) {
-        el.ctError.textContent = err.message || "Error creating tournament.";
-        el.ctError.classList.remove("hidden");
-      } finally {
-        el.ctSubmitBtn.disabled = false;
-      }
-    });
-
-    // Game filter pills
-    document.querySelectorAll(".filter-tab").forEach((tab) => {
-      tab.addEventListener("click", () => {
-        state.filterGame = tab.dataset.game;
-        document.querySelectorAll(".filter-tab").forEach((btn) => {
-          btn.className = btn === tab
-            ? "filter-tab px-3.5 py-1.5 rounded-lg text-xs font-bold transition bg-cyan-500 text-slate-950"
-            : "filter-tab px-3.5 py-1.5 rounded-lg text-xs font-bold transition bg-slate-800/90 text-slate-300 hover:bg-slate-700";
-        });
-        renderEventCards();
-      });
-    });
-
-    el.refreshBtn.addEventListener("click", loadHub);
-
-    el.seedAllBtn.addEventListener("click", async () => {
-      el.seedAllBtn.disabled = true;
-      try {
-        const resp = await adminFetch("/api/v1/demo/seed", { method: "POST" });
-        if (!resp.ok) return;
-        const created = await resp.json();
-        showToast(`Seeded ${created.length} SideQuest SIG events!`);
-        await loadHub();
-      } finally {
-        el.seedAllBtn.disabled = false;
-      }
-    });
-
-    el.submitVetoBtn.addEventListener("click", async () => {
-      if (!state.selectedMatchId) return;
-      const resp = await adminFetch(`/api/v1/matches/${state.selectedMatchId}/veto`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          team_id: el.vetoTeamSelect.value,
-          action: el.vetoActionSelect.value,
-          map_name: el.vetoMapSelect.value,
-        }),
-      });
-      if (!resp.ok) {
-        const data = await resp.json().catch(() => ({}));
-        return showToast(`Veto rejected (${resp.status}): ${data.detail || "Error"}`, true);
-      }
-      const data = await resp.json();
-      showToast(`Veto recorded: ${data.recorded_steps.map((s) => `${s.action} ${s.map_name}`).join(" -> ")}`);
-      await selectTournament(state.activeTournament.id, false);
-    });
-
-    el.submitH2hEventBtn.addEventListener("click", async () => {
-      if (!state.selectedMatchId) return;
-      const resp = await adminFetch(`/api/v1/matches/${state.selectedMatchId}/events`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          game_number: Number(el.h2hInputGame.value) || 1,
-          event_type: "score_update",
-          payload: {
-            mode: el.h2hInputMode.value,
-            score_a: Number(el.h2hInputMapA.value) || 0,
-            score_b: Number(el.h2hInputMapB.value) || 0,
-          },
-          series_score_a: Number(el.h2hInputSeriesA.value) || 0,
-          series_score_b: Number(el.h2hInputSeriesB.value) || 0,
-        }),
-      });
-      if (!resp.ok) {
-        const data = await resp.json().catch(() => ({}));
-        return showToast(`Score event failed (${resp.status}): ${data.detail || "Error"}`, true);
-      }
-      showToast("Score update published!");
-      await selectTournament(state.activeTournament.id, false);
-    });
-
-    async function completeSelectedMatch(isTeamA) {
-      const m = (state.activeTournament?.matches || []).find((x) => x.id === state.selectedMatchId);
-      if (!m) return;
-      const winnerId = isTeamA ? m.team_a_id : m.team_b_id;
-      const resp = await adminFetch(`/api/v1/matches/${m.id}/complete`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          winner_id: winnerId,
-          score_a: Number(el.h2hInputSeriesA.value) || 0,
-          score_b: Number(el.h2hInputSeriesB.value) || 0,
-        }),
-      });
-      if (!resp.ok) {
-        const data = await resp.json().catch(() => ({}));
-        return showToast(`Complete failed (${resp.status}): ${data.detail || "Error"}`, true);
-      }
-      const data = await resp.json();
-      showToast(data.advanced_to_match_id ? "Match completed & winner advanced!" : "Finals completed!");
-      await selectTournament(state.activeTournament.id, false);
-    }
-
-    el.h2hWinABtn.addEventListener("click", () => completeSelectedMatch(true));
-    el.h2hWinBBtn.addEventListener("click", () => completeSelectedMatch(false));
-
-    el.createLobbyBtn.addEventListener("click", async () => {
-      if (!state.activeTournament) return;
-      const resp = await adminFetch(`/api/v1/tournaments/${state.activeTournament.id}/lobbies`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
-      });
-      if (!resp.ok) {
-        const data = await resp.json().catch(() => ({}));
-        return showToast(`Create lobby failed: ${data.detail || "Error"}`, true);
-      }
-      const data = await resp.json();
-      state.editingLobbyId = data.id;
-      showToast(`Created ${data.name}`);
-      await selectTournament(state.activeTournament.id, false);
-    });
-
-    el.lobbySelect.addEventListener("change", (e) => {
-      state.editingLobbyId = e.target.value;
-      const lobby = (state.activeTournament?.lobbies || []).find((l) => l.id === state.editingLobbyId) || null;
-      populateRefereeSheet(state.activeTournament, lobby);
-    });
-
-    el.autoFillRanksBtn.addEventListener("click", autoFillRemainingRanks);
-
-    el.submitLobbyResultsBtn.addEventListener("click", async () => {
-      const lobbyId = el.lobbySelect.value;
-      if (!lobbyId) return;
-      const selects = [...document.querySelectorAll(".lobby-pos-select")];
-      const killInputs = [...document.querySelectorAll(".lobby-kills-input")];
-      const killsByTeam = new Map(killInputs.map((i) => [i.dataset.teamId, Number(i.value) || 0]));
-      const results = selects.map((s) => ({
-        team_id: s.dataset.teamId,
-        placement: Number(s.value),
-        kills: killsByTeam.get(s.dataset.teamId) || 0,
-      }));
-
-      const resp = await adminFetch(`/api/v1/lobbies/${lobbyId}/results`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ results }),
-      });
-      if (!resp.ok) {
-        const data = await resp.json().catch(() => ({}));
-        return showToast(`Results failed (${resp.status}): ${data.detail || "Error"}`, true);
-      }
-      const data = await resp.json();
-      showToast(`Scored ${data.lobby.name} & updated live standings!`);
-      state.editingLobbyId = null;
-      await selectTournament(state.activeTournament.id, false);
-    });
-
-    (async function boot() {
-      if (state.adminKey) {
-        state.pocUnlocked = await verifyAdminKey(state.adminKey);
-        if (!state.pocUnlocked) {
-          sessionStorage.removeItem(ADMIN_STORAGE_KEY);
-          state.adminKey = "";
-        }
-      }
-      applyPocUiState();
-      await loadHub();
-    })();
-  </script>
+  <!-- MODAL: EDIT SCHEDULE / TIMELINE -->
+  <div class="modal-backdrop hidden" id="edit-schedule-modal" role="dialog" aria-modal="true" aria-labelledby="es-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="font-display" id="es-modal-title" style="margin:0;font-size:1.6rem;text-transform:uppercase;">Edit Event Timeline</h3>
+        <button type="button" class="btn btn-ghost btn-sm" id="es-close-btn">Close</button>
+      </div>
+      <form id="edit-schedule-form" style="display:flex;flex-direction:column;gap:0.85rem;">
+        <div>
+          <label class="form-label" for="es-reg-closes">Registration Closes At</label>
+          <input type="datetime-local" id="es-reg-closes" class="form-control" />
+        </div>
+        <div>
+          <label class="form-label" for="es-starts-at">Event Starts At</label>
+          <input type="datetime-local" id="es-starts-at" class="form-control" />
+        </div>
+        <div>
+          <label class="form-label" for="es-status">Tournament Status</label>
+          <select id="es-status" class="form-control">
+            <option value="upcoming">Upcoming</option>
+            <option value="live">Live</option>
+            <option value="completed">Completed</option>
+          </select>
+        </div>
+        <div id="es-error" class="hidden" style="color:#fca5a5;font-size:0.82rem;font-weight:600;"></div>
+        <div style="display:flex;justify-content:flex-end;gap:0.5rem;">
+          <button type="button" class="btn btn-ghost" id="es-cancel-btn">Cancel</button>
+          <button type="submit" class="btn btn-lime" id="es-submit-btn">Save Timeline</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div class="toast-banner hidden" id="toast-banner" role="status" aria-live="polite"></div>
+
+  <script src="/static/js/portal.js" defer></script>
 </body>
 </html>
