@@ -268,6 +268,17 @@ class MatchCompleteRequest(BaseModel):
     score_b: int | None = Field(default=None, ge=0)
 
 
+class MatchTeamSummary(BaseModel):
+    """Team metadata embedded in match detail responses."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    name: str
+    tag: str
+    seed: int
+
+
 class MatchRead(BaseModel):
     """Match representation including veto history."""
 
@@ -288,6 +299,92 @@ class MatchRead(BaseModel):
     created_at: datetime
     completed_at: datetime | None
     vetoes: list[MapVetoRead] = Field(default_factory=list)
+
+
+class MatchDetailRead(BaseModel):
+    """Public enriched match detail view including teams, vetoes, and persisted events."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    tournament_id: UUID
+    tournament_title: str
+    game_title: str
+    format_type: str
+    veto_enabled: bool
+    round_number: int
+    match_number: int
+    best_of: int
+    status: str
+    scheduled_at: datetime | None = None
+    team_a: MatchTeamSummary | None = None
+    team_b: MatchTeamSummary | None = None
+    winner_id: UUID | None = None
+    score_a: int
+    score_b: int
+    next_match_id: UUID | None = None
+    created_at: datetime
+    completed_at: datetime | None = None
+    vetoes: list[MapVetoRead] = Field(default_factory=list)
+    events: list[MatchEventRead] = Field(default_factory=list)
+
+
+class MatchStatusUpdate(BaseModel):
+    """Request payload for updating an H2H match lifecycle status."""
+
+    status: Literal["live", "paused", "completed", "cancelled"]
+    reason: str | None = Field(default=None, max_length=280)
+    actor_label: str | None = Field(default=None, max_length=80)
+
+    @field_validator("reason", "actor_label", mode="before")
+    @classmethod
+    def strip_optional_text(cls, value: str | None) -> str | None:
+        if isinstance(value, str):
+            cleaned = value.strip()
+            return cleaned or None
+        return value
+
+
+class MatchStatusResponse(BaseModel):
+    """Response returned after transitioning an H2H match lifecycle status."""
+
+    match: MatchDetailRead
+    previous_status: str
+    event: MatchEventRead
+
+
+class MatchResultCorrectionRequest(BaseModel):
+    """Request payload for correcting a completed H2H match result with audit metadata."""
+
+    winner_id: UUID
+    score_a: int = Field(..., ge=0)
+    score_b: int = Field(..., ge=0)
+    reason: str = Field(..., min_length=3, max_length=280)
+    actor_label: str | None = Field(default=None, max_length=80)
+
+    @field_validator("reason")
+    @classmethod
+    def validate_meaningful_reason(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 3:
+            raise ValueError("A meaningful correction reason (at least 3 characters) is required.")
+        return cleaned
+
+    @field_validator("actor_label", mode="before")
+    @classmethod
+    def strip_actor_label(cls, value: str | None) -> str | None:
+        if isinstance(value, str):
+            cleaned = value.strip()
+            return cleaned or None
+        return value
+
+
+class MatchResultCorrectionResponse(BaseModel):
+    """Response returned after atomically correcting a completed H2H match result."""
+
+    match: MatchDetailRead
+    event: MatchEventRead
+    next_match_updated: bool = False
 
 
 class MatchCompleteResponse(BaseModel):
@@ -345,9 +442,15 @@ __all__ = [
     "MapVetoRequest",
     "MatchCompleteRequest",
     "MatchCompleteResponse",
+    "MatchDetailRead",
     "MatchEventCreate",
     "MatchEventRead",
     "MatchRead",
+    "MatchResultCorrectionRequest",
+    "MatchResultCorrectionResponse",
+    "MatchStatusResponse",
+    "MatchStatusUpdate",
+    "MatchTeamSummary",
     "TeamCreate",
     "TeamRead",
     "TournamentCreate",

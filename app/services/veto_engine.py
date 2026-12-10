@@ -83,6 +83,12 @@ async def submit_veto_action(
             detail="Cannot submit map veto for a completed match.",
         )
 
+    if match.status in {"paused", "cancelled"}:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Cannot submit map veto while match is '{match.status}'.",
+        )
+
     if match.team_a_id is None or match.team_b_id is None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -145,41 +151,45 @@ async def submit_veto_action(
             detail=f"Map '{map_name}' has already been used in this veto sequence.",
         )
 
-    veto_entry = MapVeto(
-        match_id=match.id,
-        step_order=step_order,
-        team_id=team_id,
-        action=expected_action,
-        map_name=map_name,
-    )
-    session.add(veto_entry)
-    recorded_steps: list[MapVeto] = [veto_entry]
-    veto_complete = False
-
-    if step_order == len(sequence) - 1:
-        used_maps.add(map_name)
-        remaining_maps = [m for m in map_pool if m not in used_maps]
-        if len(remaining_maps) != 1:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Unable to determine unique decider map from tournament map pool.",
-            )
-        decider_entry = MapVeto(
+    try:
+        veto_entry = MapVeto(
             match_id=match.id,
-            step_order=len(sequence),
-            team_id=None,
-            action="decider",
-            map_name=remaining_maps[0],
+            step_order=step_order,
+            team_id=team_id,
+            action=expected_action,
+            map_name=map_name,
         )
-        session.add(decider_entry)
-        recorded_steps.append(decider_entry)
-        veto_complete = True
+        session.add(veto_entry)
+        recorded_steps: list[MapVeto] = [veto_entry]
+        veto_complete = False
 
-    if match.status == "pending":
-        match.status = "in_progress"
+        if step_order == len(sequence) - 1:
+            used_maps.add(map_name)
+            remaining_maps = [m for m in map_pool if m not in used_maps]
+            if len(remaining_maps) != 1:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Unable to determine unique decider map from tournament map pool.",
+                )
+            decider_entry = MapVeto(
+                match_id=match.id,
+                step_order=len(sequence),
+                team_id=None,
+                action="decider",
+                map_name=remaining_maps[0],
+            )
+            session.add(decider_entry)
+            recorded_steps.append(decider_entry)
+            veto_complete = True
 
-    await session.commit()
-    for step in recorded_steps:
-        await session.refresh(step)
+        if match.status in {"pending", "scheduled"}:
+            match.status = "in_progress"
+
+        await session.commit()
+        for step in recorded_steps:
+            await session.refresh(step)
+    except Exception:
+        await session.rollback()
+        raise
 
     return match, recorded_steps, veto_complete
