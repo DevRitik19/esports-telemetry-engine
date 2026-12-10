@@ -23,7 +23,7 @@ const GAME_CONFIG = {
     kicker: "Squads Battle Royale",
     formatLabel: "Squads BR Lobby",
     accent: "#f59e0b",
-    asset: "/static/assets/bgmi.png",
+    asset: "/static/assets/bgmi.png?v=20261210",
     defaultFormat: "battle_royale",
     defaultMapPool: ["Erangel", "Miramar", "Sanhok", "Vikendi"],
   },
@@ -34,7 +34,7 @@ const GAME_CONFIG = {
     kicker: "BR Squads Clash",
     formatLabel: "BR Squads Lobby",
     accent: "#f43f5e",
-    asset: "/static/assets/freefire.png",
+    asset: "/static/assets/freefire.png?v=20261210",
     defaultFormat: "battle_royale",
     defaultMapPool: ["Bermuda", "Purgatory", "Kalahari", "Alpine"],
   },
@@ -45,7 +45,7 @@ const GAME_CONFIG = {
     kicker: "1v1 Pitch Knockout",
     formatLabel: "1v1 Knockout",
     accent: "#34d399",
-    asset: "/static/assets/fifa.png",
+    asset: "/static/assets/fifa.png?v=20261210",
     defaultFormat: "head_to_head",
     defaultMapPool: ["Parc des Princes", "Santiago Bernabeu", "Anfield", "Allianz Arena"],
   },
@@ -56,7 +56,7 @@ const GAME_CONFIG = {
     kicker: "Solo Arena Deathmatch",
     formatLabel: "Solo FFA Lobby",
     accent: "#a78bfa",
-    asset: "/static/assets/smashkarts.png",
+    asset: "/static/assets/smashkarts.png?v=20261210",
     defaultFormat: "ffa_lobby",
     defaultMapPool: ["Graveyard", "Lava Pit", "Sky Arena", "Neon Track"],
   },
@@ -92,10 +92,29 @@ const BO5_STEPS = [
   { step: 7, slot: null, action: "decider" },
 ];
 
+const MAX_SEEN_EVENT_IDS = 300;
+const MAX_PER_MATCH_SEEN_IDS = 100;
+const MAX_TRACKED_MATCH_CACHES = 32;
+const MAX_CACHED_EVENTS_PER_MATCH = 50;
+const WS_BASE_RECONNECT_MS = 1000;
+const WS_MAX_RECONNECT_MS = 16000;
+
 const state = {
   tournaments: [],
   detailsById: new Map(),
   matchEventsByMatchId: new Map(),
+  seenEventIds: new Set(),
+  seenEventQueue: [],
+  seenIdsByMatchId: new Map(),
+  seenEvicted: false,
+  inFlightEventIds: new Set(),
+  seenScopeTournamentId: null,
+  lastRestSyncByMatchId: new Map(),
+  lastWsEventAtByMatchId: new Map(),
+  matchUpdateGenByMatchId: new Map(),
+  tournamentSelectGen: 0,
+  tournamentSwitchGen: 0,
+  pendingTournamentId: null,
   filterGame: "all",
   activeTournament: null,
   selectedMatchId: null,
@@ -104,11 +123,16 @@ const state = {
   editingLobbyId: null,
   heroSlideIndex: 0,
   ws: null,
+  wsRoomType: null,
+  wsTargetId: null,
+  wsRoomKey: null,
   wsTournamentId: null,
   wsReconnectTimer: null,
+  wsReconnectAttempts: 0,
+  wsConnectionGen: 0,
   wsClosingIntentionally: false,
   pocUnlocked: false,
-  adminKey: sessionStorage.getItem(ADMIN_STORAGE_KEY) || "",
+  adminKey: typeof sessionStorage !== "undefined" ? sessionStorage.getItem(ADMIN_STORAGE_KEY) || "" : "",
   lastTickerMessage: "Awaiting live tournament telemetry updates...",
   lastTickerTime: "LIVE",
 };
@@ -345,12 +369,16 @@ function setTicker(message, timestampStr) {
   if (el.liveTickerTime) el.liveTickerTime.textContent = state.lastTickerTime;
 }
 
-function setWsStatus(online) {
+function setWsStatus(mode) {
+  const normalized =
+    mode === true ? "online" : mode === false ? "offline" : String(mode || "offline").toLowerCase();
   if (!el.wsStatusBadge || !el.wsStatusText) return;
-  el.wsStatusBadge.className = `ws-badge ${online ? "is-online" : "is-offline"}`;
-  el.wsStatusText.textContent = online ? "ONLINE" : "OFFLINE";
+  el.wsStatusBadge.className = `ws-badge ${normalized === "online" ? "is-online" : "is-offline"}`;
+  el.wsStatusText.textContent =
+    normalized === "online" ? "ONLINE" : normalized === "reconnecting" ? "RECONNECTING" : "OFFLINE";
   if (el.statTelemetryState) {
-    el.statTelemetryState.textContent = online ? "LIVE WS" : "STANDBY";
+    el.statTelemetryState.textContent =
+      normalized === "online" ? "LIVE WS" : normalized === "reconnecting" ? "RECONNECTING" : "STANDBY";
   }
 }
 
@@ -399,15 +427,114 @@ async function adminFetch(url, options = {}) {
 }
 
 /* =========================================================
-   WEBSOCKET LIVE TELEMETRY
+   WEBSOCKET LIVE TELEMETRY & DEDUPLICATION
    ========================================================= */
+/*
+ * Bounded two-tier deduplication strategy:
+ * 1) Primary tournament-scoped FIFO Set (`MAX_SEEN_EVENT_IDS = 300`).
+ * 2) Per-match bounded ID ring (`MAX_PER_MATCH_SEEN_IDS = 100` across at most
+ *    `MAX_TRACKED_MATCH_CACHES = 32` LRU matches) plus preserved `MapVeto`s and
+ *    latest `MAX_CACHED_EVENTS_PER_MATCH = 50` retained events across tournament refreshes.
+ * Limitation: arbitrarily old duplicates evicted past both bounded caches with
+ * out-of-window timestamps cannot be strictly rejected without persistent server-side
+ * deduplication or a monotonic server replay sequence cursor.
+ */
+function resetSeenEvents(tournamentId = null) {
+  const prevScope = state.seenScopeTournamentId;
+  state.seenEventIds.clear();
+  state.seenEventQueue = [];
+  state.seenIdsByMatchId.clear();
+  state.seenEvicted = false;
+  state.inFlightEventIds.clear();
+  state.seenScopeTournamentId = tournamentId;
+  if (prevScope && tournamentId !== prevScope) {
+    state.matchEventsByMatchId.clear();
+  }
+}
+
+function isMatchInActiveScope(matchId) {
+  if (!matchId || !state.activeTournament?.matches) return false;
+  return state.activeTournament.matches.some((m) => m.id === matchId);
+}
+
+function recordMatchScopedSeenId(matchId, key) {
+  if (!matchId || !key || !isMatchInActiveScope(matchId)) return;
+  let bucket = state.seenIdsByMatchId.get(matchId);
+  if (!bucket) {
+    bucket = { set: new Set(), queue: [] };
+  } else {
+    // Refresh LRU insertion order for active match
+    state.seenIdsByMatchId.delete(matchId);
+  }
+  state.seenIdsByMatchId.set(matchId, bucket);
+  while (state.seenIdsByMatchId.size > MAX_TRACKED_MATCH_CACHES) {
+    const oldestMatchId = state.seenIdsByMatchId.keys().next().value;
+    if (oldestMatchId === undefined) break;
+    state.seenIdsByMatchId.delete(oldestMatchId);
+  }
+
+  if (bucket.set.has(key)) return;
+  bucket.set.add(key);
+  bucket.queue.push(key);
+  while (bucket.queue.length > MAX_PER_MATCH_SEEN_IDS) {
+    const evicted = bucket.queue.shift();
+    if (evicted !== undefined) bucket.set.delete(evicted);
+  }
+}
+
+function isEventSeen(eventId, matchId = null) {
+  if (!eventId) return false;
+  const key = String(eventId);
+  if (state.seenEventIds.has(key)) return true;
+
+  if (matchId && isMatchInActiveScope(matchId)) {
+    const bucket = state.seenIdsByMatchId.get(matchId);
+    if (bucket?.set.has(key)) return true;
+
+    const activeMatch = state.activeTournament.matches.find((m) => m.id === matchId);
+    if (activeMatch) {
+      if ((activeMatch.vetoes || []).some((v) => String(v?.id || "") === key)) return true;
+      const retained = state.matchEventsByMatchId.get(matchId) || [];
+      if (retained.some((ev) => String(ev?.event_id || ev?.id || "") === key)) return true;
+      if ((activeMatch.events || []).some((ev) => String(ev?.id || "") === key)) return true;
+    }
+  }
+  return false;
+}
+
+function recordSeenEvent(eventId, matchId = null, scopeTournamentId = null) {
+  if (!eventId) return;
+  if (scopeTournamentId && state.seenScopeTournamentId && scopeTournamentId !== state.seenScopeTournamentId) {
+    return;
+  }
+  const key = String(eventId);
+  if (matchId) {
+    recordMatchScopedSeenId(matchId, key);
+  }
+  if (state.seenEventIds.has(key)) return;
+  state.seenEventIds.add(key);
+  state.seenEventQueue.push(key);
+  while (state.seenEventQueue.length > MAX_SEEN_EVENT_IDS) {
+    const oldest = state.seenEventQueue.shift();
+    if (oldest !== undefined) {
+      state.seenEventIds.delete(oldest);
+      state.seenEvicted = true;
+    }
+  }
+}
+
+function computeWsReconnectDelay(attempt) {
+  const exp = Math.min(Math.max(0, attempt), 6);
+  return Math.min(WS_BASE_RECONNECT_MS * (2 ** exp), WS_MAX_RECONNECT_MS);
+}
+
 function recordLiveMatchEvent(matchId, eventObj) {
   if (!matchId || !eventObj) return;
-  const list = state.matchEventsByMatchId.get(matchId) || [];
+  const list = [...(state.matchEventsByMatchId.get(matchId) || [])];
   const key = eventObj.event_id || eventObj.id || `${eventObj.game_number}-${eventObj.created_at || ""}`;
   if (key && list.some((x) => (x.event_id || x.id) === key)) return;
   list.push(eventObj);
-  state.matchEventsByMatchId.set(matchId, list.slice(-10));
+  state.matchEventsByMatchId.set(matchId, list.slice(-MAX_CACHED_EVENTS_PER_MATCH));
 }
 
 function formatTickerFromEvent(payload, knownTitle = null) {
@@ -424,6 +551,14 @@ function formatTickerFromEvent(payload, knownTitle = null) {
   }
   if (type === "match_completed") {
     return `Match Completed • Final series score ${d.score_a ?? 0}-${d.score_b ?? 0}. Bracket updated!`;
+  }
+  if (type === "match_status_updated") {
+    const reasonSuffix = d.reason ? ` (${d.reason})` : "";
+    return `Match status: ${String(d.previous_status || "").toUpperCase()} -> ${String(d.new_status || "").toUpperCase()}${reasonSuffix}`;
+  }
+  if (type === "result_corrected") {
+    const after = d.after || {};
+    return `Official Result Corrected (${after.score_a ?? 0}-${after.score_b ?? 0}): ${d.reason || "Score verified"}`;
   }
   if (type === "standings_update") {
     const leader = d.standings && d.standings[0] ? `${d.standings[0].team_name} leads with ${d.standings[0].total_points} pts` : "Standings recalculated";
@@ -443,44 +578,326 @@ function formatTickerFromEvent(payload, knownTitle = null) {
   return `Telemetry update received (${type})`;
 }
 
-function connectTournamentWs(tournamentId) {
-  if (!tournamentId) return;
-  if (state.ws && state.wsTournamentId === tournamentId && state.ws.readyState <= 1) {
+function closeActiveWebSocket() {
+  clearTimeout(state.wsReconnectTimer);
+  state.wsReconnectTimer = null;
+  state.wsConnectionGen += 1;
+  if (state.ws) {
+    state.wsClosingIntentionally = true;
+    try {
+      state.ws.close();
+    } catch {
+      // Ignore close error on already-closed socket
+    }
+    state.ws = null;
+  }
+  state.wsRoomType = null;
+  state.wsTargetId = null;
+  state.wsRoomKey = null;
+  state.wsTournamentId = null;
+}
+
+function mergeMatchEvents(existingList, incomingList) {
+  const merged = [...(existingList || [])];
+  const seenKeys = new Set(
+    merged.map((ev) => String(ev?.event_id || ev?.id || `${ev?.game_number || 0}-${ev?.created_at || ""}`)),
+  );
+  (incomingList || []).forEach((ev) => {
+    const k = String(ev?.event_id || ev?.id || `${ev?.game_number || 0}-${ev?.created_at || ""}`);
+    if (!seenKeys.has(k)) {
+      seenKeys.add(k);
+      merged.push(ev);
+    }
+  });
+  return merged.slice(-MAX_CACHED_EVENTS_PER_MATCH);
+}
+
+function bumpMatchUpdateGen(matchId) {
+  if (!matchId) return 0;
+  const nextGen = (state.matchUpdateGenByMatchId.get(matchId) || 0) + 1;
+  state.matchUpdateGenByMatchId.set(matchId, nextGen);
+  return nextGen;
+}
+
+function applyWsMatchState(payload) {
+  if (!payload || !payload.match_id) return;
+  const nowMs = Date.now();
+  const prevWsMs = state.lastWsEventAtByMatchId.get(payload.match_id) || 0;
+  state.lastWsEventAtByMatchId.set(payload.match_id, Math.max(prevWsMs, nowMs));
+  bumpMatchUpdateGen(payload.match_id);
+
+  const t = state.activeTournament;
+  if (!t || !Array.isArray(t.matches)) return;
+  const idx = t.matches.findIndex((m) => m.id === payload.match_id);
+  if (idx < 0) return;
+
+  const d = payload.data || {};
+  const m = { ...t.matches[idx] };
+  if (payload.event_type === "score_update") {
+    if (d.score_a !== undefined) m.score_a = d.score_a;
+    if (d.score_b !== undefined) m.score_b = d.score_b;
+    if (m.status === "pending" || m.status === "scheduled") m.status = "in_progress";
+  } else if (payload.event_type === "match_status_updated" && d.new_status) {
+    m.status = d.new_status;
+  } else if (payload.event_type === "match_completed") {
+    m.status = "completed";
+    if (d.winner_id !== undefined) m.winner_id = d.winner_id;
+    if (d.score_a !== undefined) m.score_a = d.score_a;
+    if (d.score_b !== undefined) m.score_b = d.score_b;
+  } else if (payload.event_type === "result_corrected") {
+    const after = d.after || {};
+    if (after.winner_id !== undefined) m.winner_id = after.winner_id;
+    if (after.score_a !== undefined) m.score_a = after.score_a;
+    if (after.score_b !== undefined) m.score_b = after.score_b;
+  } else if (payload.event_type === "veto_update" && d.step_order) {
+    const vetoes = [...(m.vetoes || [])];
+    if (!vetoes.some((v) => v.step_order === d.step_order)) {
+      vetoes.push({
+        id: payload.event_id || null,
+        step_order: d.step_order,
+        team_id: d.team_id ?? null,
+        action: d.action,
+        map_name: d.map_name,
+      });
+      m.vetoes = vetoes;
+    }
+  }
+  t.matches[idx] = m;
+}
+
+async function hydrateActiveMatchDetailed(matchId, expectedConnGen = null, expectedTournamentId = null) {
+  if (!matchId) return { status: "error", detail: null };
+  const fetchStartedAt = Date.now();
+  const requestTournamentId = expectedTournamentId ?? (state.activeTournament?.id || null);
+  const startMatchGen = state.matchUpdateGenByMatchId.get(matchId) || 0;
+  const startSelectGen = state.tournamentSelectGen;
+
+  try {
+    const resp = await fetch(`/api/v1/matches/${matchId}`);
+    if (!resp.ok) return { status: "error", detail: null };
+    const detail = await resp.json();
+
+    // Discard late hydration responses if the user switched match, tournament, or WS connection.
+    if (state.selectedMatchId !== matchId) return { status: "switched", detail: null };
+    if (state.tournamentSelectGen !== startSelectGen) return { status: "switched", detail: null };
+    if (expectedConnGen !== null && expectedConnGen !== state.wsConnectionGen) {
+      return { status: "switched", detail: null };
+    }
+    if (requestTournamentId && state.activeTournament?.id !== detail.tournament_id) {
+      return { status: "switched", detail: null };
+    }
+    if (requestTournamentId && state.seenScopeTournamentId && state.seenScopeTournamentId !== detail.tournament_id) {
+      return { status: "switched", detail: null };
+    }
+
+    const events = Array.isArray(detail.events) ? detail.events : [];
+    const currentMatchGen = state.matchUpdateGenByMatchId.get(matchId) || 0;
+    const hasNewerWsState = currentMatchGen !== startMatchGen;
+
+    if (hasNewerWsState) {
+      // Preserve newer WS match fields and append only unseen historical events.
+      const existing = state.matchEventsByMatchId.get(matchId) || [];
+      state.matchEventsByMatchId.set(matchId, mergeMatchEvents(events, existing));
+      events.forEach((ev) => {
+        if (ev?.id) recordSeenEvent(ev.id, matchId, detail.tournament_id);
+      });
+      return { status: "superseded_by_ws", detail: null };
+    }
+
+    // Reconcile persisted chronological events and mark their IDs as seen.
+    state.matchEventsByMatchId.set(matchId, events.slice(-MAX_CACHED_EVENTS_PER_MATCH));
+    events.forEach((ev) => {
+      if (ev?.id) recordSeenEvent(ev.id, matchId, detail.tournament_id);
+    });
+    state.lastRestSyncByMatchId.set(matchId, fetchStartedAt);
+
+    // Patch authoritative match fields into activeTournament without stale overwrite.
+    const t = state.activeTournament;
+    if (t && t.id === detail.tournament_id && Array.isArray(t.matches)) {
+      const idx = t.matches.findIndex((m) => m.id === matchId);
+      if (idx >= 0) {
+        t.matches[idx] = {
+          ...t.matches[idx],
+          status: detail.status,
+          winner_id: detail.winner_id,
+          score_a: detail.score_a,
+          score_b: detail.score_b,
+          completed_at: detail.completed_at,
+          vetoes: [...(detail.vetoes || t.matches[idx].vetoes || [])],
+          events: [...events].slice(-MAX_CACHED_EVENTS_PER_MATCH),
+        };
+      }
+      renderH2HStage(t);
+      renderBroadcast();
+      renderPocStudio();
+    }
+    return { status: "hydrated", detail };
+  } catch {
+    return { status: "error", detail: null };
+  }
+}
+
+async function hydrateActiveMatch(matchId, expectedConnGen = null, expectedTournamentId = null) {
+  const result = await hydrateActiveMatchDetailed(matchId, expectedConnGen, expectedTournamentId);
+  return result.status === "hydrated" ? result.detail : null;
+}
+
+function isStaleWsEvent(payload) {
+  if (!payload || !payload.match_id) return false;
+  const t = state.activeTournament;
+  const localMatch = t?.matches?.find((m) => m.id === payload.match_id) || null;
+  // Never let an older non-correction event regress an already completed match locally.
+  if (
+    localMatch &&
+    localMatch.status === "completed" &&
+    ["score_update", "veto_update", "match_status_updated"].includes(payload.event_type)
+  ) {
+    return true;
+  }
+  if (payload.timestamp) {
+    const evMs = new Date(payload.timestamp).getTime();
+    const lastSyncMs = state.lastRestSyncByMatchId.get(payload.match_id) || 0;
+    if (!Number.isNaN(evMs) && lastSyncMs > 0 && evMs + 500 < lastSyncMs) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function connectTelemetryWs(targetType, targetId, { isReconnect = false } = {}) {
+  if (!targetType || !targetId) return;
+  const roomKey = `${targetType}:${targetId}`;
+  if (!isReconnect && state.ws && state.wsRoomKey === roomKey && state.ws.readyState <= 1) {
     return;
   }
 
-  clearTimeout(state.wsReconnectTimer);
-  if (state.ws) {
-    state.wsClosingIntentionally = true;
-    state.ws.close();
+  closeActiveWebSocket();
+  if (!isReconnect) {
+    state.wsReconnectAttempts = 0;
   }
 
+  const connGen = state.wsConnectionGen;
   state.wsClosingIntentionally = false;
-  state.wsTournamentId = tournamentId;
+  state.wsRoomType = targetType;
+  state.wsTargetId = targetId;
+  state.wsRoomKey = roomKey;
+  if (targetType === "tournament") {
+    state.wsTournamentId = targetId;
+  }
 
-  const proto = location.protocol === "https:" ? "wss:" : "ws:";
-  const socket = new WebSocket(`${proto}//${location.host}/ws/tournaments/${tournamentId}`);
+  const loc = typeof location !== "undefined" ? location : { protocol: "http:", host: "localhost" };
+  const proto = loc.protocol === "https:" ? "wss:" : "ws:";
+  const path = targetType === "match" ? `/ws/matches/${targetId}` : `/ws/tournaments/${targetId}`;
+  const socket = new WebSocket(`${proto}//${loc.host}${path}`);
   state.ws = socket;
 
-  socket.onopen = () => {
-    setWsStatus(true);
+  socket.onopen = async () => {
+    if (connGen !== state.wsConnectionGen) return;
+    const recoveredFromReconnect = isReconnect || state.wsReconnectAttempts > 0;
+    state.wsReconnectAttempts = 0;
+    setWsStatus("online");
+
+    // REST remains source of truth: refresh tournament on reconnect, then hydrate active match.
+    const openTournamentId = state.activeTournament?.id || null;
+    const openSwitchGen = state.tournamentSwitchGen;
+    if (recoveredFromReconnect && openTournamentId) {
+      const refreshed = await selectTournament(openTournamentId, false, false);
+      if (
+        !refreshed ||
+        connGen !== state.wsConnectionGen ||
+        state.tournamentSwitchGen !== openSwitchGen
+      ) {
+        return;
+      }
+      await refreshAllDetails();
+      if (connGen !== state.wsConnectionGen || state.tournamentSwitchGen !== openSwitchGen) {
+        return;
+      }
+      renderFixtures();
+      renderHighlights();
+      renderStats();
+    }
+    if (targetType === "match") {
+      await hydrateActiveMatchDetailed(targetId, connGen, state.activeTournament?.id || openTournamentId);
+    }
   };
 
   socket.onmessage = async (event) => {
+    if (connGen !== state.wsConnectionGen) return;
+    let payload;
     try {
-      const payload = JSON.parse(event.data);
-      const deletedId = payload.tournament_id || tournamentId;
+      payload = JSON.parse(event.data);
+    } catch {
+      return;
+    }
+
+    const msgTournamentId =
+      payload?.tournament_id || (targetType === "tournament" ? targetId : state.activeTournament?.id || null);
+    const startSelectGen = state.tournamentSelectGen;
+    const startSwitchGen = state.tournamentSwitchGen;
+    const evId = payload?.event_id || payload?.data?.event_id || null;
+    const evKey = evId ? String(evId) : null;
+    if (evKey && (isEventSeen(evKey, payload.match_id) || state.inFlightEventIds.has(evKey))) {
+      return;
+    }
+
+    if (evKey) state.inFlightEventIds.add(evKey);
+    try {
+      if (isStaleWsEvent(payload)) {
+        if (payload.match_id) {
+          const res = await hydrateActiveMatchDetailed(payload.match_id, connGen, msgTournamentId);
+          if (connGen !== state.wsConnectionGen || state.tournamentSelectGen !== startSelectGen) {
+            return;
+          }
+          if (res.status === "hydrated" || res.status === "superseded_by_ws") {
+            if (evId) recordSeenEvent(evId, payload.match_id, msgTournamentId);
+          }
+          return;
+        }
+        if (evId && connGen === state.wsConnectionGen && state.tournamentSelectGen === startSelectGen) {
+          recordSeenEvent(evId, null, msgTournamentId);
+        }
+        return;
+      }
+
+      if (msgTournamentId && state.activeTournament?.id && state.activeTournament.id !== msgTournamentId) {
+        return;
+      }
+
+      const deletedId = payload.tournament_id || (targetType === "tournament" ? targetId : state.activeTournament?.id);
       const knownTitle = state.tournaments.find((x) => x.id === deletedId)?.title || null;
       setTicker(formatTickerFromEvent(payload, knownTitle));
 
-      if (payload.event_type === "score_update" && payload.match_id) {
-        recordLiveMatchEvent(payload.match_id, payload.data);
+      if (payload.match_id) {
+        if (payload.event_type === "score_update") {
+          recordLiveMatchEvent(payload.match_id, payload.data);
+        } else if (payload.event_type === "match_status_updated") {
+          recordLiveMatchEvent(payload.match_id, {
+            id: payload.event_id || payload.data?.event_id,
+            game_number: 1,
+            event_type: "status_change",
+            payload: payload.data,
+            created_at: payload.timestamp,
+          });
+        } else if (payload.event_type === "result_corrected") {
+          recordLiveMatchEvent(payload.match_id, {
+            id: payload.event_id || payload.data?.event_id,
+            game_number: 1,
+            event_type: "result_correction",
+            payload: payload.data,
+            created_at: payload.timestamp,
+          });
+        }
+        applyWsMatchState(payload);
       }
 
       if (payload.event_type === "tournament_deleted") {
+        if (connGen !== state.wsConnectionGen || state.tournamentSelectGen !== startSelectGen) return;
+        if (evId) recordSeenEvent(evId, payload.match_id, msgTournamentId);
         state.tournaments = state.tournaments.filter((x) => x.id !== deletedId);
         state.detailsById.delete(deletedId);
         if (state.activeTournament?.id === deletedId) {
+          closeActiveWebSocket();
           state.activeTournament = null;
           state.selectedMatchId = null;
           state.refereeMatchId = null;
@@ -489,35 +906,101 @@ function connectTournamentWs(tournamentId) {
         return;
       }
 
-      if (state.activeTournament?.id === tournamentId) {
-        await selectTournament(tournamentId, false, false);
+      const activeTid = state.activeTournament?.id;
+      let activeGenCheck = startSelectGen;
+      if (activeTid && (!payload.tournament_id || payload.tournament_id === activeTid)) {
+        const refreshed = await selectTournament(activeTid, false, false);
+        activeGenCheck = state.tournamentSelectGen;
+        if (
+          !refreshed ||
+          connGen !== state.wsConnectionGen ||
+          state.tournamentSwitchGen !== startSwitchGen ||
+          state.activeTournament?.id !== activeTid
+        ) {
+          return;
+        }
+        if (targetType === "match" && state.selectedMatchId === targetId) {
+          await hydrateActiveMatchDetailed(targetId, connGen, activeTid);
+          if (
+            connGen !== state.wsConnectionGen ||
+            state.tournamentSwitchGen !== startSwitchGen ||
+            state.tournamentSelectGen !== activeGenCheck
+          ) {
+            return;
+          }
+        }
         await refreshAllDetails();
+        if (
+          connGen !== state.wsConnectionGen ||
+          state.tournamentSwitchGen !== startSwitchGen ||
+          state.tournamentSelectGen !== activeGenCheck
+        ) {
+          return;
+        }
         renderFixtures();
         renderHighlights();
         renderStats();
       }
+
+      // Mark processed only after state updates and reconciliation complete cleanly in the same scope.
+      if (
+        evId &&
+        connGen === state.wsConnectionGen &&
+        state.tournamentSwitchGen === startSwitchGen &&
+        state.tournamentSelectGen === activeGenCheck &&
+        (!msgTournamentId || !state.seenScopeTournamentId || state.seenScopeTournamentId === msgTournamentId)
+      ) {
+        recordSeenEvent(evId, payload.match_id, msgTournamentId);
+      }
     } catch {
-      // Ignore malformed frames
+      // Leave evId unmarked if processing aborted unexpectedly so recovery/retry can succeed.
+    } finally {
+      if (evKey) state.inFlightEventIds.delete(evKey);
     }
   };
 
   socket.onclose = () => {
-    if (!state.wsClosingIntentionally) {
-      setWsStatus(false);
+    if (connGen !== state.wsConnectionGen) return;
+    if (state.wsClosingIntentionally) return;
+
+    const stillRelevant =
+      targetType === "match"
+        ? state.selectedMatchId === targetId
+        : state.activeTournament?.id === targetId;
+
+    if (!stillRelevant) {
+      setWsStatus("offline");
+      return;
     }
-    if (!state.wsClosingIntentionally && state.activeTournament?.id === tournamentId) {
-      clearTimeout(state.wsReconnectTimer);
-      state.wsReconnectTimer = setTimeout(() => {
-        if (state.activeTournament?.id === tournamentId) {
-          connectTournamentWs(tournamentId);
-        }
-      }, 2500);
-    }
+
+    const delay = computeWsReconnectDelay(state.wsReconnectAttempts);
+    state.wsReconnectAttempts += 1;
+    setWsStatus("reconnecting");
+    clearTimeout(state.wsReconnectTimer);
+    state.wsReconnectTimer = setTimeout(() => {
+      if (connGen === state.wsConnectionGen) {
+        connectTelemetryWs(targetType, targetId, { isReconnect: true });
+      }
+    }, delay);
   };
 
   socket.onerror = () => {
-    setWsStatus(false);
+    if (connGen !== state.wsConnectionGen) return;
+    setWsStatus("offline");
   };
+}
+
+function connectTournamentWs(tournamentId) {
+  connectTelemetryWs("tournament", tournamentId);
+}
+
+function syncTelemetrySubscription(tournament) {
+  if (!tournament) return;
+  if (tournament.format_type === "head_to_head" && state.selectedMatchId) {
+    connectTelemetryWs("match", state.selectedMatchId);
+  } else {
+    connectTelemetryWs("tournament", tournament.id);
+  }
 }
 
 /* =========================================================
@@ -541,14 +1024,60 @@ async function refreshAllDetails() {
 }
 
 async function selectTournament(tournamentId, reconnectWs = true, resetTickerOnSwitch = true) {
-  if (!tournamentId) return;
+  if (!tournamentId) return false;
+  const prevTournament = state.activeTournament;
+  const prevId = prevTournament?.id || null;
+  const isBackgroundRefresh = !reconnectWs && prevId === tournamentId;
+
+  if (isBackgroundRefresh && state.pendingTournamentId && state.pendingTournamentId !== tournamentId) {
+    return false;
+  }
+
+  const requestSwitchGen = isBackgroundRefresh ? state.tournamentSwitchGen : ++state.tournamentSwitchGen;
+  const requestSelectGen = ++state.tournamentSelectGen;
+  if (!isBackgroundRefresh) {
+    state.pendingTournamentId = tournamentId;
+  }
+
   try {
-    const prevId = state.activeTournament?.id || null;
+    const matchGenAtStart = new Map(state.matchUpdateGenByMatchId);
     const resp = await fetch(`/api/v1/tournaments/${tournamentId}`);
-    if (!resp.ok) return;
+    if (!resp.ok) return false;
     const detail = await resp.json();
+
+    if (requestSwitchGen !== state.tournamentSwitchGen) return false;
+    if (isBackgroundRefresh) {
+      if (state.pendingTournamentId && state.pendingTournamentId !== tournamentId) return false;
+      if (requestSelectGen !== state.tournamentSelectGen) return false;
+    }
+
+    // Preserve retained match event history and newer WS updates across same-tournament refreshes.
+    if (prevTournament && prevTournament.id === detail.id && Array.isArray(detail.matches)) {
+      const prevById = new Map((prevTournament.matches || []).map((m) => [m.id, m]));
+      detail.matches = detail.matches.map((dm) => {
+        const pm = prevById.get(dm.id);
+        const cached = state.matchEventsByMatchId.get(dm.id) || [];
+        const base = { ...dm };
+        if (!Array.isArray(base.events) && (pm?.events?.length || cached.length)) {
+          base.events = [...(pm?.events || cached)].slice(-MAX_CACHED_EVENTS_PER_MATCH);
+        }
+        if (pm && (state.matchUpdateGenByMatchId.get(dm.id) || 0) > (matchGenAtStart.get(dm.id) || 0)) {
+          base.status = pm.status;
+          base.score_a = pm.score_a;
+          base.score_b = pm.score_b;
+          base.winner_id = pm.winner_id;
+          base.vetoes = [...(pm.vetoes || base.vetoes || [])];
+        }
+        return base;
+      });
+    }
+
     state.detailsById.set(detail.id, detail);
     state.activeTournament = detail;
+
+    if (state.seenScopeTournamentId !== detail.id) {
+      resetSeenEvents(detail.id);
+    }
 
     if (resetTickerOnSwitch && prevId && prevId !== detail.id) {
       const meta = getGameMeta(detail.game_title);
@@ -586,19 +1115,27 @@ async function selectTournament(tournamentId, reconnectWs = true, resetTickerOnS
     renderPocStudio();
 
     if (reconnectWs) {
-      connectTournamentWs(detail.id);
+      syncTelemetrySubscription(detail);
     }
+    return true;
   } catch {
     showToast("Failed to load tournament telemetry.", true);
+    return false;
+  } finally {
+    if (!isBackgroundRefresh && requestSwitchGen === state.tournamentSwitchGen && state.pendingTournamentId === tournamentId) {
+      state.pendingTournamentId = null;
+    }
   }
 }
 
 async function loadHub() {
+  const switchGenAtLoad = state.tournamentSwitchGen;
   try {
     const resp = await fetch("/api/v1/tournaments");
     if (!resp.ok) throw new Error("Failed to fetch tournaments");
     state.tournaments = await resp.json();
     await refreshAllDetails();
+    if (state.tournamentSwitchGen !== switchGenAtLoad) return;
 
     if (state.tournaments.length === 0) {
       state.activeTournament = null;
@@ -653,6 +1190,7 @@ function renderHero() {
     el.heroBackdropArt.style.backgroundImage = `url('${meta.asset}')`;
   }
   if (el.heroArtwork) {
+    el.heroArtwork.dataset.gameKey = meta.key;
     el.heroArtwork.innerHTML = renderKeyArtImg(meta.key, meta.name);
   }
   if (el.heroGameKicker) {
@@ -992,9 +1530,9 @@ function renderLobbyStage(t) {
       standings.length === 0
         ? `<tr><td colspan="7" style="text-align:center;color:var(--text-secondary);padding:2rem;">No completed lobbies yet. Standings appear live after Match 1 is scored.</td></tr>`
         : standings
-            .map((row, idx) => {
-              const pct = Math.max(4, Math.round((row.total_points / Math.max(1, maxPts)) * 100));
-              return `
+          .map((row, idx) => {
+            const pct = Math.max(4, Math.round((row.total_points / Math.max(1, maxPts)) * 100));
+            return `
                 <tr>
                   <td class="font-mono-num" style="font-weight:700;">#${idx + 1}</td>
                   <td>
@@ -1016,8 +1554,8 @@ function renderLobbyStage(t) {
                   </td>
                 </tr>
               `;
-            })
-            .join("");
+          })
+          .join("");
     return;
   }
 
@@ -1102,7 +1640,15 @@ function renderBroadcast() {
     const maxRound = Math.max(...matches.map((x) => x.round_number));
 
     el.bcMatchLabel.textContent = `${roundLabel(m.round_number, maxRound)} • Match #${m.match_number}`;
-    el.bcMatchStatus.className = `status-pill ${m.status === "completed" ? "is-completed" : "is-live"}`;
+    const matchBadgeClass =
+      m.status === "completed"
+        ? "is-completed"
+        : m.status === "paused"
+          ? "is-upcoming"
+          : m.status === "cancelled"
+            ? ""
+            : "is-live";
+    el.bcMatchStatus.className = `status-pill ${matchBadgeClass}`;
     el.bcMatchStatus.textContent = (m.status || "pending").toUpperCase();
 
     el.bcTeamATag.textContent = teamA ? teamA.tag : "TBD";
@@ -1125,9 +1671,9 @@ function renderBroadcast() {
         vetoes.length === 0
           ? `<span style="font-size:0.82rem;color:var(--text-muted);">No map vetoes recorded for this series yet.</span>`
           : vetoes
-              .map((v) => {
-                const actor = v.team_id ? teamMap.get(v.team_id)?.tag || "TEAM" : "AUTO";
-                return `
+            .map((v) => {
+              const actor = v.team_id ? teamMap.get(v.team_id)?.tag || "TEAM" : "AUTO";
+              return `
                   <span class="veto-pill action-${escapeHtml(v.action)}">
                     <strong class="font-mono-num">#${v.step_order}</strong>
                     <span>${escapeHtml(v.action.toUpperCase())}</span>
@@ -1136,8 +1682,8 @@ function renderBroadcast() {
                     <span style="opacity:0.75;">(${escapeHtml(actor)})</span>
                   </span>
                 `;
-              })
-              .join("");
+            })
+            .join("");
     } else {
       el.bcVetoSection.classList.add("hidden");
       el.bcNoVetoBanner.classList.remove("hidden");
@@ -1155,16 +1701,33 @@ function renderBroadcast() {
       events.length === 0
         ? `<span style="font-size:0.82rem;color:var(--text-muted);">Series ${m.score_a ?? 0} - ${m.score_b ?? 0} • Live round telemetry updates appear here as referees push scores.</span>`
         : events
-            .map((ev) => {
-              const p = ev.payload || {};
+          .map((ev) => {
+            const p = ev.payload || {};
+            if (ev.event_type === "status_change") {
               return `
+                  <div style="display:flex;justify-content:space-between;align-items:center;padding:0.55rem 0.75rem;border-radius:6px;background:var(--bg-canvas);border:1px solid var(--border-subtle);font-size:0.8rem;">
+                    <span><strong>Status</strong> • ${escapeHtml(String(p.previous_status || "").toUpperCase())} → ${escapeHtml(String(p.new_status || "").toUpperCase())}${p.reason ? ` (${escapeHtml(p.reason)})` : ""}</span>
+                    <span class="font-mono-num" style="color:var(--text-muted);font-size:0.72rem;">${escapeHtml(p.actor_label || "Referee")}</span>
+                  </div>
+                `;
+            }
+            if (ev.event_type === "result_correction") {
+              const after = p.after || {};
+              return `
+                  <div style="display:flex;justify-content:space-between;align-items:center;padding:0.55rem 0.75rem;border-radius:6px;background:var(--bg-canvas);border:1px solid var(--border-subtle);font-size:0.8rem;">
+                    <span><strong>Correction</strong> • ${escapeHtml(p.reason || "Result updated")}</span>
+                    <span class="font-mono-num" style="color:var(--accent-lime);font-weight:700;">${after.score_a ?? 0} - ${after.score_b ?? 0}</span>
+                  </div>
+                `;
+            }
+            return `
                 <div style="display:flex;justify-content:space-between;align-items:center;padding:0.55rem 0.75rem;border-radius:6px;background:var(--bg-canvas);border:1px solid var(--border-subtle);font-size:0.8rem;">
                   <span><strong>Game ${ev.game_number}</strong> • ${escapeHtml(p.mode || ev.event_type)}</span>
                   <span class="font-mono-num" style="color:var(--accent-lime);font-weight:700;">${p.score_a ?? 0} - ${p.score_b ?? 0}</span>
                 </div>
               `;
-            })
-            .join("");
+          })
+          .join("");
     return;
   }
 
@@ -1389,11 +1952,10 @@ function renderHighlights() {
           <p class="highlight-body">${escapeHtml(c.body)}</p>
         </div>
         <div>
-          ${
-            c.tid
-              ? `<button type="button" class="btn btn-ghost btn-sm" data-open-tid="${c.tid}">${escapeHtml(c.actionLabel)}</button>`
-              : `<a class="btn btn-ghost btn-sm" href="${escapeHtml(c.href)}" ${c.href.startsWith("http") ? 'target="_blank" rel="noopener noreferrer"' : ""}>${escapeHtml(c.actionLabel)}</a>`
-          }
+          ${c.tid
+          ? `<button type="button" class="btn btn-ghost btn-sm" data-open-tid="${c.tid}">${escapeHtml(c.actionLabel)}</button>`
+          : `<a class="btn btn-ghost btn-sm" href="${escapeHtml(c.href)}" ${c.href.startsWith("http") ? 'target="_blank" rel="noopener noreferrer"' : ""}>${escapeHtml(c.actionLabel)}</a>`
+        }
         </div>
       </article>
     `,
@@ -1440,11 +2002,11 @@ function renderPocStudio() {
     teams.length === 0
       ? `<span style="font-size:0.8rem;color:var(--text-muted);">No teams/players registered yet.</span>`
       : teams
-          .map(
-            (tm) =>
-              `<span class="meta-chip">#${tm.seed} <strong>${escapeHtml(tm.tag)}</strong> ${escapeHtml(tm.name)}</span>`,
-          )
-          .join("");
+        .map(
+          (tm) =>
+            `<span class="meta-chip">#${tm.seed} <strong>${escapeHtml(tm.tag)}</strong> ${escapeHtml(tm.name)}</span>`,
+        )
+        .join("");
 
   const canGenerateBracket =
     t.format_type === "head_to_head" &&
@@ -1696,6 +2258,9 @@ function bindEvents() {
     renderH2HStage(state.activeTournament);
     renderBroadcast();
     renderPocStudio();
+    if (state.activeTournament) {
+      syncTelemetrySubscription(state.activeTournament);
+    }
   });
 
   el.lobbyTabs?.addEventListener("click", (e) => {
@@ -2155,4 +2720,29 @@ async function boot() {
   }, 1000);
 }
 
-document.addEventListener("DOMContentLoaded", boot);
+if (typeof document !== "undefined") {
+  document.addEventListener("DOMContentLoaded", boot);
+}
+
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = {
+    state,
+    el,
+    resetSeenEvents,
+    isEventSeen,
+    recordSeenEvent,
+    computeWsReconnectDelay,
+    closeActiveWebSocket,
+    hydrateActiveMatch,
+    hydrateActiveMatchDetailed,
+    isStaleWsEvent,
+    applyWsMatchState,
+    connectTelemetryWs,
+    connectTournamentWs,
+    syncTelemetrySubscription,
+    selectTournament,
+    formatTickerFromEvent,
+    setWsStatus,
+    cacheElements,
+  };
+}

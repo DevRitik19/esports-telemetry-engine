@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 from typing import Any, Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -35,12 +35,37 @@ class MatchCompletedData(BaseModel):
     advanced_slot: Literal["team_a_id", "team_b_id"] | None = None
 
 
+class MatchStatusUpdatedData(BaseModel):
+    """Telemetry payload emitted when an H2H match lifecycle status changes."""
+
+    event_id: UUID
+    previous_status: str
+    new_status: str
+    reason: str | None = None
+    actor_label: str | None = None
+    changed_at: datetime
+
+
+class ResultCorrectedData(BaseModel):
+    """Telemetry payload emitted when a completed H2H match result is corrected."""
+
+    event_id: UUID
+    before: dict[str, Any]
+    after: dict[str, Any]
+    reason: str
+    actor_label: str | None = None
+    corrected_at: datetime
+    next_match_id: UUID | None = None
+    next_match_updated: bool = False
+
+
 class TelemetryEvent(BaseModel):
     """Uniform JSON envelope pushed over WebSockets and Redis Pub/Sub."""
 
     model_config = ConfigDict(
         json_schema_extra={
             "example": {
+                "event_id": "550e8400-e29b-41d4-a716-446655440123",
                 "event_type": "veto_update",
                 "match_id": "550e8400-e29b-41d4-a716-446655440000",
                 "tournament_id": "550e8400-e29b-41d4-a716-446655440099",
@@ -55,10 +80,13 @@ class TelemetryEvent(BaseModel):
         }
     )
 
+    event_id: UUID = Field(default_factory=uuid4)
     event_type: Literal[
         "veto_update",
         "score_update",
         "match_completed",
+        "match_status_updated",
+        "result_corrected",
         "standings_update",
         "bracket_update",
         "schedule_update",

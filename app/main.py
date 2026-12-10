@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, status
+from fastapi import Depends, FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -81,6 +81,15 @@ def create_app() -> FastAPI:
     static_dir = Path(__file__).resolve().parent / "static"
     application.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
     hub_html_path = static_dir / "index.html"
+
+    @application.middleware("http")
+    async def add_static_revalidation_headers(request: Request, call_next):
+        """Ensure browsers revalidate HTML, CSS, JS, and artwork assets on reload."""
+        response = await call_next(request)
+        path = request.url.path
+        if path in {"/", "/demo"} or path.startswith("/static/"):
+            response.headers.setdefault("Cache-Control", "no-cache, must-revalidate")
+        return response
 
     @application.get(
         "/",

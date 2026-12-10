@@ -8,8 +8,18 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.models.match import Match
+from app.models.match import Match, MatchEvent
 from app.models.tournament import Team, Tournament
+
+ALLOWED_MATCH_STATUS_TRANSITIONS: dict[str, frozenset[str]] = {
+    "pending": frozenset({"live", "cancelled"}),
+    "scheduled": frozenset({"live", "cancelled"}),
+    "in_progress": frozenset({"paused", "cancelled"}),
+    "live": frozenset({"paused", "cancelled"}),
+    "paused": frozenset({"live", "cancelled"}),
+    "completed": frozenset(),
+    "cancelled": frozenset(),
+}
 
 SUPPORTED_TEAM_COUNTS = frozenset({4, 8, 16})
 
@@ -127,6 +137,37 @@ async def generate_single_elim_bracket(
     return tournament, created_matches
 
 
+async def _resolve_downstream_slot(
+    session: AsyncSession,
+    match: Match,
+) -> Literal["team_a_id", "team_b_id"]:
+    """Resolve which slot (`team_a_id` or `team_b_id`) a feeder match fills in `next_match`."""
+    if match.next_match_id is None:
+        raise ValueError("Cannot resolve downstream slot when next_match_id is None.")
+
+    feeders_stmt = (
+        select(Match.id)
+        .where(
+            Match.tournament_id == match.tournament_id,
+            Match.next_match_id == match.next_match_id,
+        )
+        .order_by(Match.round_number.asc(), Match.match_number.asc(), Match.id.asc())
+    )
+    feeder_ids = list((await session.execute(feeders_stmt)).scalars().all())
+
+    if len(feeder_ids) > 2:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Invalid bracket topology: more than two feeder matches target "
+                "the same downstream match."
+            ),
+        )
+    if len(feeder_ids) == 2 and match.id in feeder_ids:
+        return "team_a_id" if feeder_ids.index(match.id) == 0 else "team_b_id"
+    return "team_a_id" if match.match_number % 2 == 1 else "team_b_id"
+
+
 async def complete_match(
     session: AsyncSession,
     match_id: UUID,
@@ -135,16 +176,113 @@ async def complete_match(
     score_b: int | None = None,
 ) -> tuple[Match, UUID | None, Literal["team_a_id", "team_b_id"] | None]:
     """Atomically finalize a match winner and advance them into the next bracket slot."""
+    try:
+        stmt = (
+            select(Match)
+            .where(Match.id == match_id)
+            .options(
+                selectinload(Match.vetoes),
+                selectinload(Match.tournament),
+                selectinload(Match.team_a),
+                selectinload(Match.team_b),
+            )
+            .with_for_update()
+        )
+        match = (await session.execute(stmt)).scalar_one_or_none()
+        if match is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Match {match_id} not found.",
+            )
+
+        if match.status == "completed":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Match has already been completed.",
+            )
+
+        if match.status in {"paused", "cancelled"}:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Cannot complete match while status is '{match.status}'.",
+            )
+
+        if match.team_a_id is None or match.team_b_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Match cannot be completed until both teams are assigned.",
+            )
+
+        if winner_id not in (match.team_a_id, match.team_b_id):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="winner_id must be either team_a_id or team_b_id.",
+            )
+
+        advanced_slot: Literal["team_a_id", "team_b_id"] | None = None
+        advanced_to_match_id = match.next_match_id
+        next_match: Match | None = None
+
+        if advanced_to_match_id is not None:
+            next_stmt = (
+                select(Match)
+                .where(Match.id == advanced_to_match_id)
+                .with_for_update()
+            )
+            next_match = (await session.execute(next_stmt)).scalar_one_or_none()
+            if next_match is None:
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail="Linked next_match_id does not exist.",
+                )
+
+            advanced_slot = await _resolve_downstream_slot(session=session, match=match)
+            existing_occupant = getattr(next_match, advanced_slot)
+            if existing_occupant is not None and existing_occupant != winner_id:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=(
+                        f"Downstream bracket slot '{advanced_slot}' is already occupied "
+                        "by another team."
+                    ),
+                )
+
+        match.status = "completed"
+        match.winner_id = winner_id
+        match.completed_at = datetime.now(UTC)
+        if score_a is not None:
+            match.score_a = score_a
+        if score_b is not None:
+            match.score_b = score_b
+
+        if next_match is not None and advanced_slot is not None:
+            setattr(next_match, advanced_slot, winner_id)
+        else:
+            match.tournament.status = "completed"
+
+        await session.commit()
+        await session.refresh(match)
+        return match, advanced_to_match_id, advanced_slot
+    except Exception:
+        await session.rollback()
+        raise
+
+
+async def get_match_with_details(
+    session: AsyncSession,
+    match_id: UUID,
+) -> Match:
+    """Fetch a match with tournament, teams, vetoes, and chronological events eager-loaded."""
     stmt = (
         select(Match)
         .where(Match.id == match_id)
         .options(
-            selectinload(Match.vetoes),
             selectinload(Match.tournament),
             selectinload(Match.team_a),
             selectinload(Match.team_b),
+            selectinload(Match.vetoes),
+            selectinload(Match.events),
         )
-        .with_for_update()
     )
     match = (await session.execute(stmt)).scalar_one_or_none()
     if match is None:
@@ -152,58 +290,241 @@ async def complete_match(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Match {match_id} not found.",
         )
+    return match
 
-    if match.status == "completed":
+
+async def transition_match_status(
+    session: AsyncSession,
+    match_id: UUID,
+    target_status: Literal["live", "paused", "completed", "cancelled"],
+    reason: str | None = None,
+    actor_label: str | None = None,
+) -> tuple[Match, str, MatchEvent]:
+    """Validate and apply an H2H match lifecycle transition atomically."""
+    if target_status == "completed":
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Match has already been completed.",
+            detail="Use POST /api/v1/matches/{match_id}/complete to complete a match.",
         )
 
-    if match.team_a_id is None or match.team_b_id is None:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Match cannot be completed until both teams are assigned.",
-        )
-
-    if winner_id not in (match.team_a_id, match.team_b_id):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="winner_id must be either team_a_id or team_b_id.",
-        )
-
-    match.status = "completed"
-    match.winner_id = winner_id
-    match.completed_at = datetime.now(UTC)
-    if score_a is not None:
-        match.score_a = score_a
-    if score_b is not None:
-        match.score_b = score_b
-
-    advanced_slot: Literal["team_a_id", "team_b_id"] | None = None
-    advanced_to_match_id = match.next_match_id
-
-    if advanced_to_match_id is not None:
-        next_stmt = (
+    try:
+        stmt = (
             select(Match)
-            .where(Match.id == advanced_to_match_id)
+            .where(Match.id == match_id)
+            .options(
+                selectinload(Match.tournament),
+                selectinload(Match.team_a),
+                selectinload(Match.team_b),
+                selectinload(Match.vetoes),
+                selectinload(Match.events),
+            )
             .with_for_update()
         )
-        next_match = (await session.execute(next_stmt)).scalar_one_or_none()
-        if next_match is None:
+        match = (await session.execute(stmt)).scalar_one_or_none()
+        if match is None:
             raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Linked next_match_id does not exist.",
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Match {match_id} not found.",
             )
 
-        if match.match_number % 2 == 1:
-            next_match.team_a_id = winner_id
-            advanced_slot = "team_a_id"
-        else:
-            next_match.team_b_id = winner_id
-            advanced_slot = "team_b_id"
-    else:
-        match.tournament.status = "completed"
+        previous_status = match.status
+        allowed_targets = ALLOWED_MATCH_STATUS_TRANSITIONS.get(previous_status, frozenset())
+        if target_status not in allowed_targets:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    f"Invalid lifecycle transition from '{previous_status}' to '{target_status}'."
+                ),
+            )
 
-    await session.commit()
-    await session.refresh(match)
-    return match, advanced_to_match_id, advanced_slot
+        changed_at = datetime.now(UTC)
+        match.status = target_status
+        audit_event = MatchEvent(
+            match_id=match.id,
+            game_number=1,
+            event_type="status_change",
+            payload={
+                "previous_status": previous_status,
+                "new_status": target_status,
+                "reason": reason,
+                "actor_label": actor_label,
+                "changed_at": changed_at.isoformat(),
+            },
+            created_at=changed_at,
+        )
+        session.add(audit_event)
+        await session.commit()
+
+        refreshed_match = await get_match_with_details(session=session, match_id=match.id)
+        await session.refresh(audit_event)
+        return refreshed_match, previous_status, audit_event
+    except Exception:
+        await session.rollback()
+        raise
+
+
+def _validate_corrected_scores(
+    match: Match,
+    winner_id: UUID,
+    score_a: int,
+    score_b: int,
+) -> None:
+    """Validate score consistency against winner_id and match best-of format."""
+    winner_score = score_a if winner_id == match.team_a_id else score_b
+    loser_score = score_b if winner_id == match.team_a_id else score_a
+
+    if winner_score <= loser_score:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Winner score must be strictly greater than loser score.",
+        )
+
+    is_single_match_fifa = match.tournament.game_title == "fifa" and match.best_of == 1
+    if not is_single_match_fifa:
+        wins_needed = (match.best_of // 2) + 1
+        if (
+            winner_score != wins_needed
+            or loser_score >= wins_needed
+            or (score_a + score_b) > match.best_of
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    f"Scoreline {score_a}-{score_b} is inconsistent with best-of-{match.best_of}."
+                ),
+            )
+
+
+async def correct_match_result(
+    session: AsyncSession,
+    match_id: UUID,
+    winner_id: UUID,
+    score_a: int,
+    score_b: int,
+    reason: str,
+    actor_label: str | None = None,
+) -> tuple[Match, MatchEvent, bool]:
+    """Atomically correct a completed H2H match result with downstream bracket safety."""
+    try:
+        stmt = (
+            select(Match)
+            .where(Match.id == match_id)
+            .options(
+                selectinload(Match.tournament),
+                selectinload(Match.team_a),
+                selectinload(Match.team_b),
+                selectinload(Match.vetoes),
+                selectinload(Match.events),
+            )
+            .with_for_update()
+        )
+        match = (await session.execute(stmt)).scalar_one_or_none()
+        if match is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Match {match_id} not found.",
+            )
+
+        if match.status != "completed":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Only completed matches can be corrected; current status is '{match.status}'.",
+            )
+
+        if match.team_a_id is None or match.team_b_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Match must have both participating teams assigned.",
+            )
+
+        if winner_id not in (match.team_a_id, match.team_b_id):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="winner_id must be either team_a_id or team_b_id.",
+            )
+
+        _validate_corrected_scores(
+            match=match,
+            winner_id=winner_id,
+            score_a=score_a,
+            score_b=score_b,
+        )
+
+        previous_winner_id = match.winner_id
+        previous_score_a = match.score_a
+        previous_score_b = match.score_b
+        next_match_updated = False
+
+        if winner_id != previous_winner_id and match.next_match_id is not None:
+            next_stmt = (
+                select(Match)
+                .where(Match.id == match.next_match_id)
+                .with_for_update()
+            )
+            next_match = (await session.execute(next_stmt)).scalar_one_or_none()
+            if next_match is None:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Linked downstream match no longer exists.",
+                )
+
+            if next_match.status not in {"pending", "scheduled"} or next_match.winner_id is not None:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=(
+                        "Cannot change winner because downstream match has already started "
+                        "or completed."
+                    ),
+                )
+
+            slot_attr = await _resolve_downstream_slot(session=session, match=match)
+            if getattr(next_match, slot_attr) != previous_winner_id:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=(
+                        "Cannot change winner because downstream bracket slot no longer "
+                        "contains the previous winner."
+                    ),
+                )
+
+            setattr(next_match, slot_attr, winner_id)
+            next_match_updated = True
+
+        corrected_at = datetime.now(UTC)
+        match.winner_id = winner_id
+        match.score_a = score_a
+        match.score_b = score_b
+
+        audit_event = MatchEvent(
+            match_id=match.id,
+            game_number=1,
+            event_type="result_correction",
+            payload={
+                "before": {
+                    "winner_id": str(previous_winner_id) if previous_winner_id else None,
+                    "score_a": previous_score_a,
+                    "score_b": previous_score_b,
+                    "status": match.status,
+                },
+                "after": {
+                    "winner_id": str(winner_id),
+                    "score_a": score_a,
+                    "score_b": score_b,
+                    "status": match.status,
+                },
+                "reason": reason,
+                "actor_label": actor_label,
+                "corrected_at": corrected_at.isoformat(),
+                "next_match_updated": next_match_updated,
+            },
+            created_at=corrected_at,
+        )
+        session.add(audit_event)
+        await session.commit()
+
+        refreshed_match = await get_match_with_details(session=session, match_id=match.id)
+        await session.refresh(audit_event)
+        return refreshed_match, audit_event, next_match_updated
+    except Exception:
+        await session.rollback()
+        raise
