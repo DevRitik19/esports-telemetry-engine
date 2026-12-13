@@ -17,6 +17,16 @@ Standalone, real-time backend service and public portal UI for multi-game esport
 5. **Discord Notifications** (`app/services/discord_notifier.py`):
    - Dispatches non-blocking webhook embeds via FastAPI `BackgroundTasks` on bracket generation and match completion when `DISCORD_WEBHOOK_URL` is configured.
 
+## Custom Lobby Scoring
+
+Battle Royale and Solo Free-For-All lobbies for **BGMI**, **Free Fire**, and **Smash Karts** support both tournament/game defaults and per-match scoring overrides (`uses_default_scoring=false`) with:
+
+- **Configurable placement points** and **configurable kill points** per lobby.
+- **Supported placement limits** (`supported_placements` cutoff rules and tournament participant limits).
+- **Verified scoring snapshots** frozen atomically on completion (`scoring_snapshot` and `scoring_locked_at`) to prevent retroactive recalculation of historical results.
+
+See the [Custom Lobby Scoring Documentation](docs/CUSTOM_SCORING_SYSTEM.md) for rule precedence, legacy lobby protection, API payloads, validation errors, and test instructions.
+
 ## Quickstart (Docker Compose)
 
 1. Copy `.env.example` to `.env` if you want custom settings (optional):
